@@ -69,25 +69,42 @@ describe('Redux Toolkit store, productoSlice y catalogoSlice', () => {
   });
 
   it('maneja estados idle -> loading -> succeeded y failed en catalogoSlice', async () => {
+    const coopUuid = '22222222-2222-4222-8222-222222222222';
     const store = crearStore();
     assert.equal(store.getState().catalogo.estado, 'idle');
 
     globalThis.fetch = (async (input: RequestInfo | URL) => {
-      assert.equal(String(input), 'http://127.0.0.1:4000/productos?cooperativaId=4&pagina=2');
+      assert.equal(
+        String(input),
+        `http://127.0.0.1:4000/productos?cooperativaId=${coopUuid}&pagina=2`,
+      );
       return new Response(
         JSON.stringify({
-          productos: [{ id: 10, nombre: 'Quinua Real', precio: 3200, stock: 5, cooperativa_id: 4 }],
-          paginacion: { cooperativaId: 4, pagina: 2, porPagina: 20, cantidad: 1 },
+          productos: [
+            { id: 'p-10', nombre: 'Quinua Real', precio: 3200, stock: 5, cooperativaId: coopUuid },
+          ],
+          paginacion: {
+            cooperativaId: coopUuid,
+            pagina: 2,
+            porPagina: 20,
+            cantidad: 1,
+            haySiguiente: false,
+          },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
     }) as typeof fetch;
 
     await store.dispatch(
-      obtenerCatalogoProductos({ cooperativaId: 4, pagina: 2, urlBaseApi: 'http://127.0.0.1:4000' }),
+      obtenerCatalogoProductos({
+        cooperativaId: coopUuid,
+        pagina: 2,
+        urlBaseApi: 'http://127.0.0.1:4000',
+      }),
     );
     assert.equal(store.getState().catalogo.estado, 'succeeded');
     assert.equal(store.getState().catalogo.paginaActual, 2);
+    assert.equal(store.getState().catalogo.haySiguiente, false);
     assert.equal(store.getState().catalogo.productos.length, 1);
 
     globalThis.fetch = (async () =>
@@ -97,7 +114,11 @@ describe('Redux Toolkit store, productoSlice y catalogoSlice', () => {
       })) as typeof fetch;
 
     await store.dispatch(
-      obtenerCatalogoProductos({ cooperativaId: 0, pagina: 1, urlBaseApi: 'http://127.0.0.1:4000' }),
+      obtenerCatalogoProductos({
+        cooperativaId: 'invalido',
+        pagina: 1,
+        urlBaseApi: 'http://127.0.0.1:4000',
+      }),
     );
     assert.equal(store.getState().catalogo.estado, 'failed');
     assert.equal(store.getState().catalogo.error, 'Parámetro inválido.');

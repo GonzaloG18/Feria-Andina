@@ -13,6 +13,7 @@ import { consultar } from '../config/db.js';
 import type { ProductoCatalogo } from '../services/productoService.js';
 
 const consultarMock = vi.mocked(consultar);
+const COOPERATIVA_UUID = '22222222-2222-4222-8222-222222222222';
 
 function crearResultadoMock<T extends QueryResultRow>(filas: T[]): QueryResult<T> {
   return {
@@ -24,30 +25,45 @@ function crearResultadoMock<T extends QueryResultRow>(filas: T[]): QueryResult<T
   };
 }
 
-describe('GET /productos · Catálogo paginado por cooperativa (Supertest)', () => {
+describe('GET /productos · Catálogo paginado por cooperativa UUID (Supertest)', () => {
   const app = crearAplicacion();
 
   beforeEach(() => {
     consultarMock.mockReset();
   });
 
-  it('responde 200 OK filtrando por cooperativaId y aplicando paginación por defecto (página 1, 20 por página)', async () => {
+  it('responde 200 OK filtrando por cooperativaId UUID en camelCase y calculando haySiguiente=false cuando caben en 1 página', async () => {
     const filasSimuladas: ProductoCatalogo[] = [
-      { id: 10, nombre: 'Quinua Real Orgánica', precio: 3200, stock: 45, cooperativa_id: 4 },
-      { id: 11, nombre: 'Miel Pura de Queñua', precio: 4500, stock: 19, cooperativa_id: 4 },
+      {
+        id: '33333333-3333-4333-8333-333333333331',
+        nombre: 'Quinua Real Orgánica',
+        precio: 3200,
+        stock: 45,
+        cooperativaId: COOPERATIVA_UUID,
+      },
+      {
+        id: '33333333-3333-4333-8333-333333333332',
+        nombre: 'Miel Pura de Queñua',
+        precio: 4500,
+        stock: 19,
+        cooperativaId: COOPERATIVA_UUID,
+      },
     ];
     consultarMock.mockResolvedValueOnce(crearResultadoMock(filasSimuladas));
 
-    const respuesta = await request(app).get('/productos').query({ cooperativaId: '4' });
+    const respuesta = await request(app)
+      .get('/productos')
+      .query({ cooperativaId: COOPERATIVA_UUID.toUpperCase() });
 
     expect(respuesta.status).toBe(200);
     expect(respuesta.body).toEqual({
       productos: filasSimuladas,
       paginacion: {
-        cooperativaId: 4,
+        cooperativaId: COOPERATIVA_UUID,
         pagina: 1,
         porPagina: 20,
         cantidad: 2,
+        haySiguiente: false,
       },
     });
 
@@ -57,29 +73,39 @@ describe('GET /productos · Catálogo paginado por cooperativa (Supertest)', () 
     const [sqlEjecutado, parametrosEjecutados] = llamada ?? ['', []];
 
     expect(sqlEjecutado).toContain(
-      'SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id',
+      'SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id AS "cooperativaId"',
     );
     expect(sqlEjecutado).not.toContain('SELECT *');
     expect(sqlEjecutado).toContain('WHERE cooperativa_id = $1');
     expect(sqlEjecutado).toContain('LIMIT $2 OFFSET $3');
-    expect(parametrosEjecutados).toEqual([4, 20, 0]);
+    // Pide LIMIT 21 (20 + 1 de sondeo) y OFFSET 0
+    expect(parametrosEjecutados).toEqual([COOPERATIVA_UUID, 21, 0]);
   });
 
-  it('responde 200 OK calculando correctamente el OFFSET para páginas posteriores (ej. pagina=3 -> OFFSET 40)', async () => {
-    consultarMock.mockResolvedValueOnce(crearResultadoMock<ProductoCatalogo>([]));
+  it('responde 200 OK devolviendo máximo 20 productos y haySiguiente=true cuando existen más registros, con OFFSET correcto', async () => {
+    const veintiunProductos: ProductoCatalogo[] = Array.from({ length: 21 }, (_, i) => ({
+      id: `prod-${i + 1}`,
+      nombre: `Producto ${i + 1}`,
+      precio: 1000,
+      stock: 5,
+      cooperativaId: COOPERATIVA_UUID,
+    }));
+    consultarMock.mockResolvedValueOnce(crearResultadoMock(veintiunProductos));
 
     const respuesta = await request(app)
       .get('/productos')
-      .query({ cooperativaId: '7', pagina: '3' });
+      .query({ cooperativaId: COOPERATIVA_UUID, pagina: '3' });
 
     expect(respuesta.status).toBe(200);
+    expect(respuesta.body.productos).toHaveLength(20);
     expect(respuesta.body.paginacion).toEqual({
-      cooperativaId: 7,
+      cooperativaId: COOPERATIVA_UUID,
       pagina: 3,
       porPagina: 20,
-      cantidad: 0,
+      cantidad: 20,
+      haySiguiente: true,
     });
-    expect(consultarMock).toHaveBeenCalledWith(expect.any(String), [7, 20, 40]);
+    expect(consultarMock).toHaveBeenCalledWith(expect.any(String), [COOPERATIVA_UUID, 21, 40]);
   });
 
   it('responde 400 Bad Request cuando falta el parámetro obligatorio cooperativaId', async () => {
@@ -92,14 +118,15 @@ describe('GET /productos · Catálogo paginado por cooperativa (Supertest)', () 
     expect(consultarMock).not.toHaveBeenCalled();
   });
 
-  it('responde 400 Bad Request cuando cooperativaId no es un entero positivo válido', async () => {
-    const rTexto = await request(app).get('/productos').query({ cooperativaId: 'no-numerico' });
-    expect(rTexto.status).toBe(400);
-    expect(rTexto.body).toHaveProperty('error');
+  it('responde 400 Bad Request cuando cooperativaId no tiene formato UUID válido', async () => {
+    for (const idInvalido of ['no-es-uuid', '4', '0']) {
+      const respuesta = await request(app)
+        .get('/productos')
+        .query({ cooperativaId: idInvalido });
 
-    const rCero = await request(app).get('/productos').query({ cooperativaId: '0' });
-    expect(rCero.status).toBe(400);
-    expect(rCero.body).toHaveProperty('error');
+      expect(respuesta.status).toBe(400);
+      expect(respuesta.body).toHaveProperty('error');
+    }
 
     expect(consultarMock).not.toHaveBeenCalled();
   });
@@ -110,7 +137,7 @@ describe('GET /productos · Catálogo paginado por cooperativa (Supertest)', () 
     for (const paginaInvalida of valoresInvalidos) {
       const respuesta = await request(app)
         .get('/productos')
-        .query({ cooperativaId: '4', pagina: paginaInvalida });
+        .query({ cooperativaId: COOPERATIVA_UUID, pagina: paginaInvalida });
 
       expect(respuesta.status).toBe(400);
       expect(respuesta.body).toEqual({
