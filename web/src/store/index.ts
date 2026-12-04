@@ -1,11 +1,13 @@
 import { configureStore } from '@reduxjs/toolkit';
 import type { Producto } from '../types/dominio';
+import { catalogoReducer } from './slices/catalogoSlice';
 import { establecerProductos, productoReducer } from './slices/productoSlice';
 
 export const crearStore = (productosIniciales?: readonly Producto[]) => {
   const store = configureStore({
     reducer: {
       producto: productoReducer,
+      catalogo: catalogoReducer,
     },
   });
 

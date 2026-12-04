@@ -19,6 +19,29 @@ export interface Producto {
   readonly unidad: string;
 }
 
+/**
+ * Representación de producto devuelta por `GET /productos?cooperativaId=X&pagina=Y`.
+ */
+export interface ProductoCatalogo {
+  readonly id: number | string;
+  readonly nombre: string;
+  readonly precio: number;
+  readonly stock: number;
+  readonly cooperativa_id: number;
+}
+
+export interface PaginacionCatalogo {
+  readonly cooperativaId: number;
+  readonly pagina: number;
+  readonly porPagina: number;
+  readonly cantidad: number;
+}
+
+export interface RespuestaCatalogoPaginado {
+  readonly productos: readonly ProductoCatalogo[];
+  readonly paginacion: PaginacionCatalogo;
+}
+
 export interface ItemPedido {
   readonly productoId: string;
   readonly cantidad: number;

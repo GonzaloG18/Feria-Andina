@@ -1,4 +1,4 @@
-import type { Producto } from '../types/dominio';
+import type { Producto, RespuestaCatalogoPaginado } from '../types/dominio';
 import { solicitarJson, type OpcionesSolicitud } from './httpCliente';
 
 interface RespuestaListaProductos {
@@ -12,7 +12,27 @@ interface RespuestaProducto {
 const URL_BASE_DEFECTO = '/api';
 
 /**
- * Obtiene el catálogo de productos disponibles desde la API.
+ * Obtiene el catálogo paginado de una cooperativa desde `GET /productos?cooperativaId=X&pagina=Y`.
+ */
+export async function obtenerCatalogoPaginado(
+  cooperativaId: number,
+  pagina: number = 1,
+  urlBase: string = URL_BASE_DEFECTO,
+  signal?: AbortSignal,
+): Promise<RespuestaCatalogoPaginado> {
+  const parametros = new URLSearchParams({
+    cooperativaId: String(cooperativaId),
+    pagina: String(pagina),
+  });
+  const opciones: OpcionesSolicitud = signal ? { signal } : {};
+  return solicitarJson<RespuestaCatalogoPaginado>(
+    `${urlBase}/productos?${parametros.toString()}`,
+    opciones,
+  );
+}
+
+/**
+ * Obtiene el catálogo general de productos disponibles desde la API.
  */
 export async function listarProductos(
   urlBase: string = URL_BASE_DEFECTO,
