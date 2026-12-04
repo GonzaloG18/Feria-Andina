@@ -18,19 +18,16 @@
 - **Qué revisé:** Que `POST /pedidos` no acepte `compradorId` ni `precioUnitario` desde el cliente, que `GET /pedidos` preserve la clave `{ pedidos }` para no romper el cliente frontend en `/web`, y que el cambio de estado use `PATCH /pedidos/:id/estado` distinguiendo `400` (estado inexistente), `403` (sin permiso sobre el pedido) y `409` (transición inválida).
 - **Qué corregí y por qué:** Se unificó la estructura de error en `{ "error": "..." }` para coincidir exactamente con `manejadorErrores` de `/api` y con `ErrorHttp` de `/web/src/services/httpCliente.ts`, manteniendo compatibilidad total entre capas.
 
-### Paso 3 · Reglas de negocio, seguridad y concurrencia
+### Paso 3 · Estructura del proyecto en Express
 - **Prompt:**
-  > Haz los cambios que creas mejor sin comprometer la seguridad ni las rutas para que no salen errores. Prueba luego.
-- **Qué revisé:** Prevención de vulnerabilidades IDOR en consultas/mutaciones de pedidos, bloqueo de productos ante compras simultáneas, rechazo de ítems duplicados en un mismo pedido y restitución de stock al cancelar.
-- **Qué corregí y por qué:**
-  1. Se ordenaron los ítems por `productoId` antes de ejecutar `SELECT ... FOR UPDATE` en `crearPedido` para prevenir *deadlocks* en PostgreSQL cuando dos pedidos concurrentes compran los mismos productos en distinto orden.
-  2. Se restringió la transición de `comprador` para que solo pueda cancelar su propio pedido mientras siga en `pendiente`, impidiendo que un comprador marque un pedido como `confirmado` o `enviado`.
-  3. Se agregó devolución atómica de `stock` en `cambiarEstadoPedido` al pasar a `cancelado`.
+  > Aprobado el contrato de endpoints. Con base en el modelo de datos y los endpoints definidos en los pasos anteriores, avancemos al Paso 3 de 4: **Estructura del proyecto en Express**. Diseñá la arquitectura de carpetas y archivos siguiendo separación de responsabilidades: Rutas (`routes`), Controladores (`controllers`), Servicios (`services`), Validaciones (`middlewares` o `validators`), Manejo centralizado de errores. Mostrá el árbol de directorios propuesto y explicá brevemente la responsabilidad de cada archivo y cómo fluye una petición desde la ruta hasta el servicio. Esperá mi confirmación antes de pasar al último paso.
+- **Qué revisé:** Separación estricta entre transporte HTTP (`routes` + `controllers`), validación previa de esquemas (`validators` + `middlewares`), lógica de dominio y transacciones SQL (`services` + `config/db.ts`) y captura unificada en `middlewares/errores.ts`, manteniendo nombres del dominio en español y compatibilidad con `/api`.
+- **Qué corregí y por qué:** Se extrajeron `controllers/` (`pedidoController.ts`, `productoController.ts`, `cooperativaController.ts`, `autenticacionController.ts`) y `validators/` (`comunValidator.ts`, `pedidoValidator.ts`) dejando las rutas puramente declarativas, y se mantuvo la re-exportación en `utils/validacion.ts` para no romper ningún test preexistente.
 
-### Paso 4 · Validación automatizada y documentación sincronizada
-- **Acción ejecutada:** Consolidación del contrato final en `docs/api-pedidos.md`, actualización de `pedidoService.ts` y `pedidoRoutes.ts` en `/api`, alineación de `pedidoService.ts` en `/web` y ampliación de las suites `node:test`.
-- **Qué revisé:** Ejecución limpia de `npm run typecheck`, `npm run lint` y `npm test` en `/api` y `/web`, además de verificar la ausencia de archivos `.env` o secretos en el repositorio.
-- **Qué corregí y por qué:** Se exportaron funciones puras de dominio (`esEstadoPedidoValido`, `esTransicionEstadoValida`, `puedeUsuarioVerPedido`, `puedeUsuarioCambiarEstadoPedido`) para cubrir toda la matriz de seguridad y estados con tests unitarios rápidos y deterministas sin depender de una base PostgreSQL externa activa.
+### Paso 4 · Reglas de negocio, concurrencia y especificación consolidada (`docs/api-pedidos.md`)
+- **Acción ejecutada:** Consolidación de los 4 pasos (Modelo de datos, Contrato de endpoints, Estructura en Express y Reglas de seguridad/errores) en `docs/api-pedidos.md`, junto con verificación automatizada completa en `/api` y `/web`.
+- **Qué revisé:** Prevención de IDOR (`puedeUsuarioVerPedido`, `puedeUsuarioCambiarEstadoPedido`), orden determinista por `productoId` antes de `SELECT ... FOR UPDATE` para evitar *deadlocks*, devolución atómica de stock al cancelar pedidos, y ejecución en verde de `typecheck`, `lint` y `npm test` sin archivos `.env` ni credenciales en el repositorio.
+- **Qué corregí y por qué:** Se exportaron funciones puras para la máquina de estados y permisos por rol, permitiendo validar exhaustivamente con `node:test` que un `comprador` solo pueda cancelar su propio pedido mientras esté `pendiente` y nunca auto-confirmarlo ni alterar pedidos ajenos.
 
 ## Una decisión que tomó el equipo (y no la IA)
 El equipo definió el marco operativo y de seguridad del proyecto desde el inicio: exigir que **cada pedido pertenezca a una única cooperativa** (para reflejar la operatoria real de despacho y liquidación independiente de cada cooperativa andina), prohibir el uso de `any`, exigir validación local completa antes de cualquier `git commit`, mantener documentación viva ante cada cambio y no agregar ni descargar dependencias sin autorización explícita.

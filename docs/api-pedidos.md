@@ -124,7 +124,55 @@ Todas las rutas requieren encabezado `Authorization: Bearer <token>` y devuelven
 
 ---
 
-## 3. Reglas de negocio, concurrencia y seguridad
+## 3. Estructura del proyecto en Express (`/api`)
+
+La arquitectura separa transporte HTTP, validación estructural, control de acceso y lógica transaccional de dominio:
+
+```text
+api/src/
+├── server.ts                         # Arranque HTTP y apagado ordenado (SIGTERM/SIGINT)
+├── app.ts                            # helmet, cors, express.json y montaje de routers
+├── config/
+│   └── db.ts                         # Pool PostgreSQL, consultar() y ejecutarEnTransaccion()
+├── types/
+│   └── dominio.ts                    # Tipos estrictos del dominio en español
+├── routes/
+│   ├── pedidoRoutes.ts               # Enrutamiento declarativo y cadena de middlewares
+│   ├── productoRoutes.ts
+│   ├── cooperativaRoutes.ts
+│   └── autenticacionRoutes.ts
+├── validators/
+│   ├── comunValidator.ts             # leerCuerpoObjeto() y leerParametroObligatorio()
+│   └── pedidoValidator.ts            # validarCrearPedido, validarCambioEstadoPedido, validarFiltrosPedidos
+├── middlewares/
+│   ├── autenticacion.ts              # requerirAutenticacion, requerirRol, requerirCooperativa
+│   └── errores.ts                    # ErrorAplicacion y manejadorErrores centralizado
+├── controllers/
+│   ├── pedidoController.ts           # Adaptadores HTTP (req -> DTO -> service -> res)
+│   ├── productoController.ts
+│   ├── cooperativaController.ts
+│   └── autenticacionController.ts
+├── services/
+│   ├── pedidoService.ts              # Reglas de negocio, anti-IDOR, estados y stock transaccional
+│   ├── productoService.ts
+│   ├── cooperativaService.ts
+│   └── autenticacionService.ts
+└── utils/
+    ├── seguridad.ts                  # Hashing y verificación asíncrona con bcrypt
+    └── validacion.ts                 # Re-exportación compatible de validadores comunes
+```
+
+### Flujo de una petición (`POST /pedidos`)
+
+1. `app.ts` aplica `helmet()`, `cors()` y `express.json({ limit: '100kb' })`.
+2. `pedidoRoutes.ts` dirige la petición a `requerirAutenticacion` -> `requerirRol('comprador', 'administrador')` -> `validarCrearPedido` -> `crearPedidoHandler`.
+3. `pedidoValidator.ts` valida formato estructural (`cooperativaId` no vacío y arreglo `items` válido) antes de tocar el controlador.
+4. `pedidoController.ts` toma `compradorId` desde `req.usuario.id`, invoca `pedidoService.crearPedido(...)` y responde `201 Created`.
+5. Cualquier fallo de validación o regla de negocio lanza `ErrorAplicacion` hacia `next(error)` y se resuelve en `manejadorErrores` (`middlewares/errores.ts`) con formato uniforme `{ "error": "..." }`.
+
+---
+
+## 4. Reglas de negocio, concurrencia y seguridad
 
 1. **Máquina de estados estricta (`esTransicionEstadoValida`):**
    - `pendiente` -> `confirmado` | `cancelado`

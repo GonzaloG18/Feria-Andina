@@ -12,6 +12,11 @@ src/
 ├── server.ts                    # Arranque HTTP y apagado ordenado (SIGTERM/SIGINT)
 ├── config/
 │   └── db.ts                    # Pool PostgreSQL, consultar() y ejecutarEnTransaccion()
+├── controllers/
+│   ├── autenticacionController.ts
+│   ├── cooperativaController.ts
+│   ├── pedidoController.ts      # Adaptadores HTTP para /pedidos
+│   └── productoController.ts
 ├── middlewares/
 │   ├── autenticacion.ts         # requerirAutenticacion, requerirRol, requerirCooperativa
 │   └── errores.ts               # ErrorAplicacion y manejadorErrores centralizado
@@ -27,9 +32,12 @@ src/
 │   └── pedidoService.ts         # Creación transaccional de pedidos y stock
 ├── types/
 │   └── dominio.ts               # Tipos estrictos del dominio
-└── utils/
-    ├── seguridad.ts             # Hash y verificación asíncrona con bcrypt
-    └── validacion.ts            # leerCuerpoObjeto() para validar payloads sin any
+├── utils/
+│   ├── seguridad.ts             # Hash y verificación asíncrona con bcrypt
+│   └── validacion.ts            # Re-exportación compatible de validadores comunes
+└── validators/
+    ├── comunValidator.ts        # leerCuerpoObjeto() y leerParametroObligatorio()
+    └── pedidoValidator.ts       # Validación estructural de payloads y filtros de pedidos
 ```
 
 ## Endpoints actuales

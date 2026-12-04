@@ -9,7 +9,7 @@ description: Crea un endpoint REST en /api siguiendo el contrato de docs/ (y api
 - **Objetivo:** Implementar un endpoint HTTP en `/api` cumpliendo el contrato definido en `docs/` (y `api/README.md`), separando validación de entrada, lógica de dominio en `services/`, acceso parametrizado a base de datos, seguridad por middlewares y pruebas automatizadas.
 - **Contexto:**
   - El backend en `/api` usa módulos ESM (`"type": "module"`, `"moduleResolution": "NodeNext"`), por lo que todas las importaciones relativas llevan extensión `.js`.
-  - Flujo de capas obligatorio: `src/routes/*Routes.ts` -> `src/services/*Service.ts` -> `src/config/db.ts` (`consultar` o `ejecutarEnTransaccion`).
+  - Flujo de capas obligatorio: `src/routes/*Routes.ts` -> `src/validators/*Validator.ts` -> `src/controllers/*Controller.ts` -> `src/services/*Service.ts` -> `src/config/db.ts` (`consultar` o `ejecutarEnTransaccion`).
   - Seguridad y validación existentes: `leerCuerpoObjeto` (`src/utils/validacion.ts`), `ErrorAplicacion` y `manejadorErrores` (`src/middlewares/errores.ts`), `requerirAutenticacion`, `requerirRol` y `requerirCooperativa` (`src/middlewares/autenticacion.ts`).
 - **Restricciones:**
   - Prohibido usar `any` (respetar `strict: true`, `noUncheckedIndexedAccess` y `exactOptionalPropertyTypes`).
