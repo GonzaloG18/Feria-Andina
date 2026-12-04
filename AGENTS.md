@@ -1,0 +1,45 @@
+# Feria Andina · Instrucciones para agentes de IA
+
+## Stack
+- **Front (`/web`):** React + TypeScript + Redux Toolkit + MUI.
+- **Back (`/api`):** Node.js + Express + PostgreSQL.
+
+## Comandos
+- Instalar dependencias (solo con autorización explícita del usuario): `npm install`
+- Correr tests: `npm test`
+- Revisar estilo: `npm run lint`
+
+## Convenciones de código y arquitectura
+- **TypeScript estricto:** Prohibido usar `any`. Mantener `strict: true` en todos los `tsconfig.json` (usar `unknown` y narrowing/validación cuando sea necesario).
+- **Lenguaje de dominio en español:** Usar nombres del dominio en español en tipos, modelos, rutas, slices, tablas y funciones (`producto`, `pedido`, `cooperativa`, `usuario`, etc.).
+- **Separación en RSC (`/web`):**
+  - Mantener una separación estricta entre **React Server Components** (`/web/src/server`) y **Client Components** (`/web/src/client`, marcados con `'use client'`).
+  - Los *providers* de Redux Toolkit y MUI, hooks de estado/efectos y componentes interactivos de MUI deben residir exclusivamente en componentes cliente (`'use client'`), manteniendo la composición y obtención de datos en componentes servidor cuando corresponda.
+- **Control de versiones compatibles:** Verificar compatibilidad entre versiones de Node.js, TypeScript, React, Redux Toolkit, MUI y dependencias de `/api` antes de proponer cambios o actualizaciones.
+- **Documentación sincronizada:** Crear o actualizar la documentación (`README.md` raíz, `web/README.md` y `api/README.md`) cada vez que se cambie el código (endpoints, servicios, límites RSC/cliente, flujos de autenticación o configuración).
+- **Conventional Commits:** Usar prefijos estándar (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
+
+## Flujo de trabajo con Git y pruebas locales
+- **Repositorio remoto:** `https://github.com/GonzaloG18/Feria-Andina`
+- **Git como red de seguridad:** Trabajar con **una rama por tarea** y **commits chicos** y atómicos para poder volver atrás rápidamente ante cualquier fallo.
+- **`.gitignore` desde el primer commit:** Mantener excluidos `.env` (y `.env.*`), `node_modules/` y artefactos compilados (`dist/`).
+- **Probar localmente antes de avanzar:** Verificar siempre de forma local el funcionamiento, tipado, linter y pruebas de lo construido antes de pasar a la siguiente tarea o subir cambios.
+- **Confirmación obligatoria:** **Siempre preguntar al usuario antes de descargar paquetes (`npm install` u otras descargas) o antes de realizar un `git commit` (y `git push`).**
+
+## Seguridad en Node.js y Express (`/api`)
+- **Autenticación y contraseñas (`bcrypt`):**
+  - Usar `bcrypt` en modo asíncrono (`bcrypt.hash`, `bcrypt.compare`) con factor de costo (*salt rounds*) adecuado (mínimo 10–12).
+  - Nunca almacenar, registrar en logs ni devolver contraseñas en texto plano o hashes de contraseña en las respuestas de la API.
+- **Middlewares y procesos de autenticación:**
+  - Validar y sanitizar entradas en middlewares/esquemas antes de ejecutar lógica de negocio.
+  - Verificar tokens/sesiones y aplicar autorización explícita por rol y pertenencia a `cooperativa` en cada ruta protegida.
+  - Centralizar el manejo de errores para no exponer *stack traces*, consultas SQL ni detalles internos en producción.
+- **Base de datos y superficie de ataque:**
+  - Usar siempre consultas parametrizadas con `pg` (prohibida la concatenación de strings en SQL para prevenir SQL injection).
+  - Aplicar cabeceras de seguridad (`helmet`), configuración restrictiva de CORS y límites de peticiones en endpoints sensibles (login, registro).
+
+## Prohibiciones (No hacer)
+- **No descargar dependencias ni hacer `git commit` sin preguntar antes** y obtener confirmación explícita del usuario.
+- **No agregar dependencias nuevas sin avisar.**
+- **No leer ni modificar archivos `.env`** (ni crear `.env` con secretos reales).
+- **No cambiar la estructura base de carpetas** (`/web` y `/api`) sin autorización.
