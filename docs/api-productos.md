@@ -81,9 +81,9 @@ Se dispara antes de ejecutar cualquier consulta en base de datos cuando:
   - `LIMIT = 20`
   - `OFFSET = (pagina - 1) * 20` *(ej. `pagina = 1` -> `OFFSET 0`; `pagina = 2` -> `OFFSET 20`; `pagina = 3` -> `OFFSET 40`)*.
 - **Consulta parametrizada y proyección mínima:**
-  El servicio `listarProductosPorCooperativa` (`api/src/services/productoService.ts`) ejecuta únicamente marcadores posicionales `$1, $2, $3` sobre `pg` (sin interpolación de strings) y proyecta solo las 5 columnas necesarias:
+  El servicio `listarProductosPorCooperativa` (`api/src/services/productoService.ts`) ejecuta únicamente marcadores posicionales `$1, $2, $3` sobre `pg` (sin interpolación de strings) y proyecta solo las 5 columnas necesarias. La columna física del modelo es `precio_unitario` (ver `docs/api-pedidos.md`) y se expone como `precio` mediante alias:
   ```sql
-  SELECT id, nombre, precio, stock, cooperativa_id
+  SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id
   FROM productos
   WHERE cooperativa_id = $1
   ORDER BY id ASC

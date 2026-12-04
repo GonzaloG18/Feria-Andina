@@ -10,7 +10,8 @@
 - Revisar estilo: `npm run lint`
 
 ## Convenciones de código y arquitectura
-- **TypeScript estricto:** Prohibido usar `any`. Mantener `strict: true` en todos los `tsconfig.json` (usar `unknown` y narrowing/validación cuando sea necesario).
+- **TypeScript estricto:** Prohibido usar `any` y dobles casteos forzados (`as unknown as ...`) en componentes, slices o tests. Mantener `strict: true` en todos los `tsconfig.json` (usar `unknown` y narrowing/validación o `vi.spyOn` en pruebas).
+- **Testing accesible en `/web`:** En React Testing Library priorizar consultas por rol y texto (`getByRole`, `getByText`) evitando `getByTestId`, asegurar `key` estable (`producto.id`) en listas y cancelar peticiones asíncronas (`abort()`) al limpiar `useEffect`.
 - **Lenguaje de dominio en español:** Usar nombres del dominio en español en tipos, modelos, rutas, slices, tablas y funciones (`producto`, `pedido`, `cooperativa`, `usuario`, etc.).
 - **Separación en RSC (`/web`):**
   - Mantener una separación estricta entre **React Server Components** (`/web/src/server`) y **Client Components** (`/web/src/client`, marcados con `'use client'`).
@@ -36,6 +37,8 @@
   - Centralizar el manejo de errores para no exponer *stack traces*, consultas SQL ni detalles internos en producción.
 - **Base de datos y superficie de ataque:**
   - Usar siempre consultas parametrizadas con `pg` (prohibida la concatenación de strings en SQL para prevenir SQL injection).
+  - Prohibido usar `SELECT *`; proyectar explícitamente las columnas requeridas por el contrato verificando su correspondencia con el esquema físico de PostgreSQL.
+  - Toda consulta paginada debe validar estrictamente límites inferiores (`pagina >= 1` entero positivo) antes de calcular `OFFSET`.
   - Aplicar cabeceras de seguridad (`helmet`), configuración restrictiva de CORS y límites de peticiones en endpoints sensibles (login, registro).
 
 ## Prohibiciones (No hacer)

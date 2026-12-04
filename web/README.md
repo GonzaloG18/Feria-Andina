@@ -9,22 +9,30 @@ El código separa estrictamente los **React Server Components** de los **Client 
 ```text
 src/
 ├── __tests__/
-│   └── tiendaYServicios.test.ts    # Pruebas de store Redux Toolkit y cliente HTTP
+│   ├── TarjetaProducto.test.tsx    # Pruebas RTL (Vitest + jsdom) para TarjetaProducto y Catalogo
+│   └── tiendaYServicios.test.ts    # Pruebas de store Redux Toolkit, catalogoSlice y cliente HTTP
 ├── server/
 │   ├── CatalogoServer.tsx          # RSC async: carga catálogo vía productoService
 │   └── servidorVistaPrevia.tsx     # Servidor SSR local para vista previa en http://localhost:3000
 ├── client/
+│   ├── Catalogo.tsx                # 'use client': vista paginada conectada con useAppSelector/useAppDispatch
+│   ├── Catalogo.module.css         # Estilos CSS Modules del contenedor y paginación
+│   ├── TarjetaProducto.tsx         # 'use client': tarjeta tipada con formato ARS ($) y "Sin stock"
+│   ├── TarjetaProducto.module.css  # Estilos CSS Modules de cada tarjeta de producto
 │   ├── ProveedoresCliente.tsx      # 'use client': Redux Provider + MUI ThemeProvider + CssBaseline
 │   └── ListaProductosCliente.tsx   # 'use client': consume y sincroniza store con MUI Grid2/Card
 ├── services/
 │   ├── httpCliente.ts              # Cliente fetch nativo tipado (ErrorHttp, solicitarJson)
-│   ├── productoService.ts          # listarProductos(), obtenerProducto()
+│   ├── productoService.ts          # obtenerCatalogoPaginado(), listarProductos(), obtenerProducto()
 │   └── pedidoService.ts            # listarPedidos(), obtenerPedido(), crearPedido(), actualizarEstadoPedido()
 ├── store/
+│   ├── hooks.ts                    # Hooks tipados useAppDispatch y useAppSelector
 │   ├── index.ts                    # crearStore(), RootState, AppDispatch
 │   └── slices/
+│       ├── catalogoSlice.ts        # Slice catalogo (idle | loading | succeeded | failed) + thunk paginado
 │       └── productoSlice.ts        # Slice de producto + thunk cargarProductos
 └── types/
+    ├── cssModules.d.ts             # Declaración tipada para *.module.css
     └── dominio.ts                  # Tipos estrictos del dominio en español
 ```
 
@@ -42,8 +50,8 @@ src/
 ## Scripts
 
 ```bash
-npm run dev        # Levanta vista previa SSR en http://localhost:3000 conectada a /api
-npm run typecheck  # tsc --noEmit
+npm run dev        # Levanta servidor Vite interactivo en http://localhost:5173
+npm run typecheck  # tsc --noEmit (código app + suites de pruebas)
 npm run lint       # eslint src (ESLint 9 + typescript-eslint)
-npm test           # Compila con tsconfig.test.json y ejecuta node --test sobre dist/__tests__/*.test.js
+npm test           # Ejecuta Vitest + React Testing Library y suite node --test
 ```
