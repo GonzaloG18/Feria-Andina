@@ -41,6 +41,13 @@
   - Toda consulta paginada debe validar estrictamente límites inferiores (`pagina >= 1` entero positivo) antes de calcular `OFFSET`.
   - Aplicar cabeceras de seguridad (`helmet`), configuración restrictiva de CORS y límites de peticiones en endpoints sensibles (login, registro).
 
+## Verificaciones obligatorias sobre código generado (Checklist M3)
+- **Sin `any` ni casteos forzados:** Prohibido `any`, `as any` y dobles casteos (`as unknown as ...`) tanto en producción como en slices y tests (preferir `vi.spyOn` para mocks tipados).
+- **Sin `SELECT *` ni interpolación en SQL:** Usar exclusivamente consultas parametrizadas (`$1, $2, ...`) y listar solo las columnas requeridas por el contrato del endpoint, verificando que coincidan con el esquema físico de PostgreSQL (usando `AS` cuando difieran, ej. `precio_unitario AS precio`).
+- **Paginación segura:** Validar siempre límites inferiores (`pagina >= 1` entero positivo) antes de calcular `OFFSET`, respondiendo `400 Bad Request` ante valores inválidos o no numéricos.
+- **Listas y efectos en React (`/web`):** Renderizar colecciones con `key` estable de dominio (`key={producto.id}`, nunca índice de array), consumir Redux únicamente mediante `useAppSelector` / `useAppDispatch` y abortar thunks en vuelo (`abort()`) al desmontar o cambiar parámetros en `useEffect`.
+- **Tests accesibles y verificables:** En React Testing Library consultar el DOM por rol o texto (`getByRole`, `getByText`) en lugar de `getByTestId` / `data-testid`, y cubrir casos borde explícitos (ej. `stock === 0` mostrando `Sin stock`).
+
 ## Prohibiciones (No hacer)
 - **No descargar dependencias ni hacer `git commit` sin preguntar antes** y obtener confirmación explícita del usuario.
 - **No agregar dependencias nuevas sin avisar.**
