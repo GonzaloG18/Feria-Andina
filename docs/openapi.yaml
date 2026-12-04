@@ -1,0 +1,586 @@
+openapi: 3.0.3
+info:
+  title: Feria Andina · API REST
+  version: 1.0.0
+  description: >
+    API REST para la gestión de cooperativas regionales andinas, catálogo de productos
+    y pedidos transaccionales con control de stock y autorización por rol.
+servers:
+  - url: http://localhost:4000
+    description: Servidor local de desarrollo
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: Descripción legible del problema.
+
+    RolUsuario:
+      type: string
+      enum: [comprador, cooperativa, administrador]
+
+    EstadoPedido:
+      type: string
+      enum: [pendiente, confirmado, enviado, entregado, cancelado]
+
+    Cooperativa:
+      type: object
+      required: [id, nombre, region, activa]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        region:
+          type: string
+        activa:
+          type: boolean
+
+    ProductoCatalogo:
+      type: object
+      required: [id, nombre, precio, stock, cooperativaId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+          example: Quinua Real Orgánica
+        precio:
+          type: number
+          example: 3200
+        stock:
+          type: integer
+          minimum: 0
+          example: 45
+        cooperativaId:
+          type: string
+          format: uuid
+
+    ProductoDetalle:
+      type: object
+      required: [id, cooperativaId, nombre, descripcion, precioUnitario, stock, unidad]
+      properties:
+        id:
+          type: string
+          format: uuid
+        cooperativaId:
+          type: string
+          format: uuid
+        nombre:
+          type: string
+        descripcion:
+          type: string
+        precioUnitario:
+          type: number
+        stock:
+          type: integer
+          minimum: 0
+        unidad:
+          type: string
+          example: kg
+
+    ItemPedidoInput:
+      type: object
+      required: [productoId, cantidad]
+      properties:
+        productoId:
+          type: string
+          format: uuid
+        cantidad:
+          type: integer
+          minimum: 1
+
+    ItemPedido:
+      type: object
+      required: [id, productoId, cantidad, precioUnitario, subtotal]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productoId:
+          type: string
+          format: uuid
+        nombreProducto:
+          type: string
+        unidad:
+          type: string
+        cantidad:
+          type: integer
+          minimum: 1
+        precioUnitario:
+          type: number
+        subtotal:
+          type: number
+
+    Pedido:
+      type: object
+      required: [id, compradorId, cooperativaId, estado, total, creadoEn]
+      properties:
+        id:
+          type: string
+          format: uuid
+        compradorId:
+          type: string
+          format: uuid
+        cooperativaId:
+          type: string
+          format: uuid
+        estado:
+          $ref: '#/components/schemas/EstadoPedido'
+        total:
+          type: number
+        creadoEn:
+          type: string
+          format: date-time
+        actualizadoEn:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemPedido'
+
+paths:
+  /salud:
+    get:
+      summary: Verificar estado del servidor
+      tags: [Sistema]
+      responses:
+        '200':
+          description: API operativa
+
+  /autenticacion/registro:
+    post:
+      summary: Registrar un nuevo usuario
+      tags: [Autenticación]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, nombre, contrasena, rol]
+              properties:
+                correo:
+                  type: string
+                  format: email
+                nombre:
+                  type: string
+                contrasena:
+                  type: string
+                  minLength: 10
+                rol:
+                  $ref: '#/components/schemas/RolUsuario'
+                cooperativaId:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        '201':
+          description: Usuario registrado correctamente
+        '400':
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: El correo ya está registrado
+
+  /autenticacion/login:
+    post:
+      summary: Iniciar sesión con credenciales
+      tags: [Autenticación]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, contrasena]
+              properties:
+                correo:
+                  type: string
+                  format: email
+                contrasena:
+                  type: string
+      responses:
+        '200':
+          description: Autenticación exitosa
+        '401':
+          description: Credenciales inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /cooperativas:
+    get:
+      summary: Listar cooperativas activas
+      tags: [Cooperativas]
+      responses:
+        '200':
+          description: Listado de cooperativas activas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cooperativas:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Cooperativa'
+    post:
+      summary: Crear una cooperativa
+      tags: [Cooperativas]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, region]
+              properties:
+                nombre:
+                  type: string
+                region:
+                  type: string
+      responses:
+        '201':
+          description: Cooperativa creada
+        '400':
+          description: Datos inválidos
+        '401':
+          description: No autenticado
+        '403':
+          description: Requiere rol administrador
+
+  /cooperativas/{id}:
+    get:
+      summary: Obtener cooperativa por ID
+      tags: [Cooperativas]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalle de la cooperativa
+        '404':
+          description: Cooperativa no encontrada
+
+  /productos:
+    get:
+      summary: Listar catálogo paginado de productos por cooperativa
+      tags: [Productos]
+      parameters:
+        - name: cooperativaId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: pagina
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Página de productos (hasta 20 por página)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  productos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductoCatalogo'
+                  paginacion:
+                    type: object
+                    properties:
+                      cooperativaId:
+                        type: string
+                        format: uuid
+                      pagina:
+                        type: integer
+                      porPagina:
+                        type: integer
+                        example: 20
+                      cantidad:
+                        type: integer
+                      haySiguiente:
+                        type: boolean
+        '400':
+          description: cooperativaId o pagina inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Crear un producto en el catálogo de una cooperativa
+      tags: [Productos]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cooperativaId, nombre, precioUnitario, stock, unidad]
+              properties:
+                cooperativaId:
+                  type: string
+                  format: uuid
+                nombre:
+                  type: string
+                descripcion:
+                  type: string
+                precioUnitario:
+                  type: number
+                stock:
+                  type: integer
+                  minimum: 0
+                unidad:
+                  type: string
+      responses:
+        '201':
+          description: Producto creado
+        '400':
+          description: Datos inválidos
+        '401':
+          description: No autenticado
+        '403':
+          description: Sin permisos sobre la cooperativa
+
+  /productos/{id}:
+    get:
+      summary: Obtener producto por ID
+      tags: [Productos]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalle del producto
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  producto:
+                    $ref: '#/components/schemas/ProductoDetalle'
+        '404':
+          description: Producto no encontrado
+
+  /pedidos:
+    get:
+      summary: Listar y filtrar pedidos según el rol del usuario
+      tags: [Pedidos]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: estado
+          in: query
+          schema:
+            $ref: '#/components/schemas/EstadoPedido'
+        - name: cooperativaId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: desde
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: hasta
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: pagina
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limite
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Listado paginado de pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pedidos:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Pedido'
+                  paginacion:
+                    type: object
+                    properties:
+                      pagina:
+                        type: integer
+                      limite:
+                        type: integer
+                      totalRegistros:
+                        type: integer
+                      totalPaginas:
+                        type: integer
+        '400':
+          description: Filtros o paginación inválidos
+        '401':
+          description: No autenticado
+        '403':
+          description: Rol cooperativa sin cooperativa asociada
+
+    post:
+      summary: Crear un pedido con reserva transaccional de stock
+      tags: [Pedidos]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cooperativaId, items]
+              properties:
+                cooperativaId:
+                  type: string
+                  format: uuid
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/ItemPedidoInput'
+      responses:
+        '201':
+          description: Pedido creado y stock descontado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pedido:
+                    $ref: '#/components/schemas/Pedido'
+        '400':
+          description: Payload inválido o productos de otra cooperativa
+        '401':
+          description: No autenticado
+        '403':
+          description: Requiere rol comprador o administrador
+        '404':
+          description: Cooperativa inactiva/inexistente o producto no encontrado
+        '409':
+          description: Stock insuficiente
+
+  /pedidos/{id}:
+    get:
+      summary: Consultar detalle de un pedido por ID (con control anti-IDOR)
+      tags: [Pedidos]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalle completo del pedido e ítems
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pedido:
+                    $ref: '#/components/schemas/Pedido'
+        '400':
+          description: UUID inválido
+        '401':
+          description: No autenticado
+        '403':
+          description: Intento de acceso a pedido ajeno
+        '404':
+          description: Pedido no encontrado
+
+  /pedidos/{id}/estado:
+    patch:
+      summary: Cambiar el estado de un pedido según la máquina de estados
+      tags: [Pedidos]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [estado]
+              properties:
+                estado:
+                  $ref: '#/components/schemas/EstadoPedido'
+      responses:
+        '200':
+          description: Estado actualizado (si pasa a cancelado, restituye stock)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pedido:
+                    $ref: '#/components/schemas/Pedido'
+        '400':
+          description: ID o estado inválido
+        '401':
+          description: No autenticado
+        '403':
+          description: Sin permiso para realizar esa transición
+        '404':
+          description: Pedido no encontrado
+        '409':
+          description: Transición de estado ilegal

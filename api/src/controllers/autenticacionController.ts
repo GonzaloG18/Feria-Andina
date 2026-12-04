@@ -38,12 +38,12 @@ export async function loginUsuarioHandler(
 ): Promise<void> {
   try {
     const cuerpo = leerCuerpoObjeto(req.body);
-    const usuario = await autenticarUsuario({
+    const resultado = await autenticarUsuario({
       correo: typeof cuerpo['correo'] === 'string' ? cuerpo['correo'] : '',
       contrasena: typeof cuerpo['contrasena'] === 'string' ? cuerpo['contrasena'] : '',
     });
 
-    res.json({ usuario });
+    res.status(200).json(resultado);
   } catch (error: unknown) {
     next(error);
   }

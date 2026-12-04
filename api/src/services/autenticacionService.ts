@@ -1,7 +1,11 @@
 import { consultar } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { RolUsuario, Usuario, UsuarioAutenticado } from '../types/dominio.js';
-import { hashearContrasena, verificarContrasena } from '../utils/seguridad.js';
+import {
+  firmarTokenAcceso,
+  hashearContrasena,
+  verificarContrasena,
+} from '../utils/seguridad.js';
 
 export interface EntradaRegistroUsuario {
   readonly correo: string;
@@ -22,6 +26,11 @@ export interface UsuarioPublico {
   readonly nombre: string;
   readonly rol: RolUsuario;
   readonly cooperativaId: string | null;
+}
+
+export interface ResultadoLogin {
+  readonly usuario: UsuarioAutenticado;
+  readonly token: string;
 }
 
 function normalizarCorreo(correo: string): string {
@@ -85,9 +94,9 @@ export async function registrarUsuario(entrada: EntradaRegistroUsuario): Promise
 }
 
 /**
- * Verifica credenciales con bcrypt y devuelve la identidad autenticada sin exponer el hash.
+ * Verifica credenciales con bcrypt y devuelve la identidad autenticada junto al token JWT.
  */
-export async function autenticarUsuario(entrada: EntradaLogin): Promise<UsuarioAutenticado> {
+export async function autenticarUsuario(entrada: EntradaLogin): Promise<ResultadoLogin> {
   const correo = normalizarCorreo(entrada.correo);
   if (!correo || !entrada.contrasena) {
     throw new ErrorAplicacion('Credenciales inválidas.', 401);
@@ -111,9 +120,16 @@ export async function autenticarUsuario(entrada: EntradaLogin): Promise<UsuarioA
     throw new ErrorAplicacion('Credenciales inválidas.', 401);
   }
 
-  return {
+  const usuarioAutenticado: UsuarioAutenticado = {
     id: usuario.id,
     rol: usuario.rol,
     cooperativaId: usuario.cooperativaId,
+  };
+
+  const token = firmarTokenAcceso(usuarioAutenticado);
+
+  return {
+    usuario: usuarioAutenticado,
+    token,
   };
 }

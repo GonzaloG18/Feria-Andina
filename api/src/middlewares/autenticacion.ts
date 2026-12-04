@@ -1,13 +1,13 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { RolUsuario, UsuarioAutenticado } from '../types/dominio.js';
+import { verificarTokenAcceso } from '../utils/seguridad.js';
 
 export interface RequestAutenticado extends Request {
   usuario?: UsuarioAutenticado;
 }
 
 /**
- * Verifica que la petición incluya credenciales válidas de autenticación.
- * Pendiente de enlazar con verificación de token/sesión firmada.
+ * Verifica que la petición incluya un token Bearer válido y carga req.usuario.
  */
 export function requerirAutenticacion(
   req: RequestAutenticado,
@@ -26,10 +26,13 @@ export function requerirAutenticacion(
     return;
   }
 
-  // Punto de extensión para validar firma y expiración del token sin confiar en datos sin verificar.
   if (!req.usuario) {
-    res.status(401).json({ error: 'Sesión no verificada.' });
-    return;
+    const usuarioVerificado = verificarTokenAcceso(token);
+    if (!usuarioVerificado) {
+      res.status(401).json({ error: 'Sesión no verificada o token expirado.' });
+      return;
+    }
+    req.usuario = usuarioVerificado;
   }
 
   next();

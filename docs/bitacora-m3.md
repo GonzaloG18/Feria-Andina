@@ -32,3 +32,29 @@
 - Prohibir explícitamente `SELECT *` en consultas SQL; exigir proyectar siempre las columnas exactas requeridas por el contrato del endpoint verificando que coincidan con los nombres físicos del esquema (usando `AS` cuando el contrato JSON difiera).
 - Exigir que en React Testing Library se prioricen consultas accesibles (`getByRole`, `getByText`) en lugar de `getByTestId`, y prohibir tanto `any` como dobles casteos forzados (`as unknown as ...`) en slices y tests (preferir `vi.spyOn`).
 - Exigir que toda paginación valide límites inferiores estrictos (`pagina >= 1`, entero positivo) antes de calcular el `OFFSET`, y que todo `useEffect` que despache un `createAsyncThunk` cancele la petición en su función de limpieza (`abort()`).
+
+## Decisiones descartadas (🔴 descartar)
+
+### 4. Uso de `data-testid` / `getByTestId` y datos de precio desde el cliente
+- **Decisión:** 🔴 descartar
+- **Por qué:** Durante la iteración de pruebas y contratos, se descartaron dos propuestas habituales de la IA:
+  1. Agregar atributos `data-testid` en `TarjetaProducto.tsx` para facilitar los selectores de tests, ya que acopla las pruebas a detalles internos y oculta problemas de accesibilidad.
+  2. Aceptar `precioUnitario` o `compradorId` dentro del *request body* de `POST /pedidos`, lo cual abriría una vulnerabilidad crítica de manipulación de precios e suplantación de identidad (IDOR).
+- **Verificación:** Se mantuvo `getByRole` / `getByText` en `TarjetaProducto.test.tsx` (verificado con `npm test` en `/web`) y en `pedidoService.ts` se obtiene `compradorId` exclusivamente de `req.usuario` y los precios directamente desde PostgreSQL bajo `SELECT ... FOR UPDATE` (verificado en `pedidos.integracion.spec.ts`).
+
+---
+
+## Medición de impacto del uso de IA
+
+Registro comparativo de 5 tareas reales del proyecto ejecutadas con Google Antigravity + `AGENTS.md`:
+
+| # | Tarea | Tiempo estimado sin IA | Tiempo real con IA | Calidad inicial | Retrabajo necesario | Verificación aplicada |
+| :-: | :--- | :---: | :---: | :--- | :--- | :--- |
+| 1 | Diseño iterativo de `docs/api-pedidos.md` (4 pasos) | ~120 min | ~20 min | Alta (contrato completo) | Bajo (unificar formato `{ error }` y regla de 1 cooperativa por pedido) | Revisión cruzada con `httpCliente.ts` y `dominio.ts` |
+| 2 | Implementación `POST /pedidos` transaccional + tests integración | ~180 min | ~30 min | Media-Alta | Medio (ajustar casos borde de stock 1, 2 y 3 y bloqueo `FOR UPDATE`) | `npm test` en `/api` con PGlite + Supertest |
+| 3 | Endpoint `GET /productos` paginado + `productosCatalogo.spec.ts` | ~90 min | ~15 min | Media | Medio (corregir columna `precio` -> `precio_unitario AS precio`) | `npm run typecheck`, `lint` y `vitest run` |
+| 4 | Frontend `Catalogo.tsx`, `TarjetaProducto.tsx`, `catalogoSlice.ts` + RTL | ~150 min | ~25 min | Media-Alta | Medio (agregar `abort()` en `useEffect` y cambiar mock `fetch` a `vi.spyOn`) | `npm test` en `/web` + prueba de mutación (`stock === 0`) |
+| 5 | Refactor DRY (`leerCuerpoObjeto`) + CI (`ci.yml`) y `openapi.yaml` | ~90 min | ~10 min | Alta | Bajo (verificar rutas y versión Node 22) | `npm test` sin modificar tests existentes + GitHub Actions |
+
+### Conclusión sobre el impacto
+El uso de IA guiado por `AGENTS.md` y skills específicos redujo el tiempo de implementación de forma notable (especialmente en boilerplate de TypeScript estricto, documentación sincronizada y armado de suites de tests), pero **no eliminó la necesidad de revisión técnica**. Casi todo el retrabajo se concentró en desajustes sutiles con el esquema físico real de PostgreSQL (`precio_unitario`), manejo de ciclo de vida en React (`abort()`) y atajos de tipado en mocks (`as unknown as`). Documentar esos fallos directamente en `AGENTS.md` y validarlos con tests automatizados permitió convertir errores recurrentes en controles automáticos para las tareas siguientes.
