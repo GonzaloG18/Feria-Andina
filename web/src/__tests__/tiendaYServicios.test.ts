@@ -3,6 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import { ErrorHttp, solicitarJson } from '../services/httpCliente';
 import { actualizarEstadoPedido, obtenerPedido } from '../services/pedidoService';
 import { crearStore } from '../store';
+import { obtenerCatalogoProductos, reiniciarCatalogo } from '../store/slices/catalogoSlice';
 import {
   cargarProductos,
   establecerErrorProductos,
@@ -36,7 +37,7 @@ afterEach(() => {
   globalThis.fetch = fetchOriginal;
 });
 
-describe('Redux Toolkit store y productoSlice', () => {
+describe('Redux Toolkit store, productoSlice y catalogoSlice', () => {
   it('actualiza la lista de productos y limpia estados de error', () => {
     const store = crearStore();
     store.dispatch(establecerErrorProductos('Error previo'));
@@ -65,6 +66,44 @@ describe('Redux Toolkit store y productoSlice', () => {
     assert.equal(estado.error, null);
     assert.equal(estado.lista.length, 1);
     assert.equal(estado.lista[0]?.id, 'prod-1');
+  });
+
+  it('maneja estados idle -> loading -> succeeded y failed en catalogoSlice', async () => {
+    const store = crearStore();
+    assert.equal(store.getState().catalogo.estado, 'idle');
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      assert.equal(String(input), 'http://127.0.0.1:4000/productos?cooperativaId=4&pagina=2');
+      return new Response(
+        JSON.stringify({
+          productos: [{ id: 10, nombre: 'Quinua Real', precio: 3200, stock: 5, cooperativa_id: 4 }],
+          paginacion: { cooperativaId: 4, pagina: 2, porPagina: 20, cantidad: 1 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    await store.dispatch(
+      obtenerCatalogoProductos({ cooperativaId: 4, pagina: 2, urlBaseApi: 'http://127.0.0.1:4000' }),
+    );
+    assert.equal(store.getState().catalogo.estado, 'succeeded');
+    assert.equal(store.getState().catalogo.paginaActual, 2);
+    assert.equal(store.getState().catalogo.productos.length, 1);
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: 'Parámetro inválido.' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    await store.dispatch(
+      obtenerCatalogoProductos({ cooperativaId: 0, pagina: 1, urlBaseApi: 'http://127.0.0.1:4000' }),
+    );
+    assert.equal(store.getState().catalogo.estado, 'failed');
+    assert.equal(store.getState().catalogo.error, 'Parámetro inválido.');
+
+    store.dispatch(reiniciarCatalogo());
+    assert.equal(store.getState().catalogo.estado, 'idle');
   });
 });
 
