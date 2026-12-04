@@ -9,10 +9,11 @@ import {
   requerirCooperativa,
   requerirRol,
 } from '../middlewares/autenticacion.js';
+import { validarConsultaProductos } from '../validators/productoValidator.js';
 
 export const productoRouter = Router();
 
-productoRouter.get('/', listarProductosHandler);
+productoRouter.get('/', validarConsultaProductos, listarProductosHandler);
 productoRouter.get('/:id', obtenerProductoPorIdHandler);
 productoRouter.post(
   '/',

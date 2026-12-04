@@ -2,6 +2,26 @@ import { consultar } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { Producto } from '../types/dominio.js';
 
+export const LIMITE_PRODUCTOS_POR_PAGINA = 20;
+
+export interface ProductoCatalogo {
+  readonly id: number | string;
+  readonly nombre: string;
+  readonly precio: number;
+  readonly stock: number;
+  readonly cooperativa_id: number;
+}
+
+export interface ResultadoCatalogoProductos {
+  readonly productos: readonly ProductoCatalogo[];
+  readonly paginacion: {
+    readonly cooperativaId: number;
+    readonly pagina: number;
+    readonly porPagina: number;
+    readonly cantidad: number;
+  };
+}
+
 export interface EntradaCrearProducto {
   readonly cooperativaId: string;
   readonly nombre: string;
@@ -11,7 +31,7 @@ export interface EntradaCrearProducto {
   readonly unidad: string;
 }
 
-const COLUMNAS_PRODUCTO = `
+const COLUMNAS_PRODUCTO_DETALLE = `
   id,
   cooperativa_id AS "cooperativaId",
   nombre,
@@ -22,18 +42,50 @@ const COLUMNAS_PRODUCTO = `
 `;
 
 /**
- * Lista los productos disponibles con stock positivo ordenados alfabéticamente.
+ * Consulta paginada de productos por cooperativa (20 por página) seleccionando únicamente
+ * las columnas requeridas por el frontend (`id`, `nombre`, `precio`, `stock`, `cooperativa_id`)
+ * mediante consulta SQL parametrizada.
+ *
+ * @param cooperativaId Identificador entero positivo de la cooperativa.
+ * @param pagina Número de página entero positivo (por defecto 1).
  */
-export async function listarProductosDisponibles(): Promise<readonly Producto[]> {
-  const resultado = await consultar<Producto>(
-    `SELECT ${COLUMNAS_PRODUCTO}
+export async function listarProductosPorCooperativa(
+  cooperativaId: number,
+  pagina = 1,
+): Promise<ResultadoCatalogoProductos> {
+  if (!Number.isSafeInteger(cooperativaId) || cooperativaId < 1) {
+    throw new ErrorAplicacion(
+      'El parámetro cooperativaId es obligatorio y debe ser un entero positivo.',
+      400,
+    );
+  }
+  if (!Number.isSafeInteger(pagina) || pagina < 1) {
+    throw new ErrorAplicacion(
+      'El parámetro pagina debe ser un entero positivo mayor o igual a 1.',
+      400,
+    );
+  }
+
+  const desplazamiento = (pagina - 1) * LIMITE_PRODUCTOS_POR_PAGINA;
+
+  const resultado = await consultar<ProductoCatalogo>(
+    `SELECT id, nombre, precio, stock, cooperativa_id
      FROM productos
-     WHERE stock > $1
-     ORDER BY nombre ASC`,
-    [0],
+     WHERE cooperativa_id = $1
+     ORDER BY id ASC
+     LIMIT $2 OFFSET $3`,
+    [cooperativaId, LIMITE_PRODUCTOS_POR_PAGINA, desplazamiento],
   );
 
-  return resultado.rows;
+  return {
+    productos: resultado.rows,
+    paginacion: {
+      cooperativaId,
+      pagina,
+      porPagina: LIMITE_PRODUCTOS_POR_PAGINA,
+      cantidad: resultado.rows.length,
+    },
+  };
 }
 
 /**
@@ -45,7 +97,7 @@ export async function obtenerProductoPorId(productoId: string): Promise<Producto
   }
 
   const resultado = await consultar<Producto>(
-    `SELECT ${COLUMNAS_PRODUCTO}
+    `SELECT ${COLUMNAS_PRODUCTO_DETALLE}
      FROM productos
      WHERE id = $1`,
     [productoId],
@@ -79,7 +131,7 @@ export async function crearProducto(entrada: EntradaCrearProducto): Promise<Prod
   const resultado = await consultar<Producto>(
     `INSERT INTO productos (cooperativa_id, nombre, descripcion, precio_unitario, stock, unidad)
      VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING ${COLUMNAS_PRODUCTO}`,
+     RETURNING ${COLUMNAS_PRODUCTO_DETALLE}`,
     [
       entrada.cooperativaId,
       entrada.nombre.trim(),

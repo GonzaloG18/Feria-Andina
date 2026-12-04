@@ -3,24 +3,33 @@ import type { RequestAutenticado } from '../middlewares/autenticacion.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import {
   crearProducto,
-  listarProductosDisponibles,
+  listarProductosPorCooperativa,
   obtenerProductoPorId,
 } from '../services/productoService.js';
 import { leerCuerpoObjeto, leerParametroObligatorio } from '../validators/comunValidator.js';
+import { parsearQueryCatalogoProductos } from '../validators/productoValidator.js';
 
+/**
+ * Controlador HTTP para `GET /productos?cooperativaId=<id>&pagina=<n>`.
+ * Extrae parámetros ya validados, delega la consulta paginada al servicio y responde 200 OK.
+ */
 export async function listarProductosHandler(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
   try {
-    const productos = await listarProductosDisponibles();
-    res.json({ productos });
+    const { cooperativaId, pagina } = parsearQueryCatalogoProductos(req.query);
+    const resultado = await listarProductosPorCooperativa(cooperativaId, pagina);
+    res.status(200).json(resultado);
   } catch (error: unknown) {
     next(error);
   }
 }
 
+/**
+ * Controlador HTTP para `GET /productos/:id`.
+ */
 export async function obtenerProductoPorIdHandler(
   req: Request,
   res: Response,
@@ -38,6 +47,9 @@ export async function obtenerProductoPorIdHandler(
   }
 }
 
+/**
+ * Controlador HTTP para `POST /productos`.
+ */
 export async function crearProductoHandler(
   req: RequestAutenticado,
   res: Response,
