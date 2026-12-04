@@ -1,18 +1,20 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { obtenerCatalogoProductos } from '../store/slices/catalogoSlice';
 import estilos from './Catalogo.module.css';
 import { TarjetaProducto } from './TarjetaProducto';
 
 export interface CatalogoProps {
-  readonly cooperativaId: number;
+  readonly cooperativaId: string;
   readonly paginaInicial?: number;
   readonly urlBaseApi?: string;
 }
 
-const TAMANO_PAGINA_CATALOGO = 20;
+interface PeticionAbortable {
+  abort: () => void;
+}
 
 /**
  * Vista interactiva del catálogo paginado de una cooperativa.
@@ -24,34 +26,42 @@ export function Catalogo({
   urlBaseApi,
 }: CatalogoProps) {
   const dispatch = useAppDispatch();
-  const { productos, paginaActual, estado, error } = useAppSelector((state) => state.catalogo);
+  const { productos, paginaActual, haySiguiente, estado, error } = useAppSelector(
+    (state) => state.catalogo,
+  );
+  const peticionActivaRef = useRef<PeticionAbortable | null>(null);
+
+  const solicitarPagina = useCallback(
+    (paginaDestino: number): PeticionAbortable => {
+      peticionActivaRef.current?.abort();
+      const nuevaPeticion = dispatch(
+        obtenerCatalogoProductos({
+          cooperativaId,
+          pagina: paginaDestino,
+          ...(urlBaseApi ? { urlBaseApi } : {}),
+        }),
+      );
+      peticionActivaRef.current = nuevaPeticion;
+      return nuevaPeticion;
+    },
+    [cooperativaId, dispatch, urlBaseApi],
+  );
 
   useEffect(() => {
-    const peticion = dispatch(
-      obtenerCatalogoProductos({
-        cooperativaId,
-        pagina: paginaInicial,
-        ...(urlBaseApi ? { urlBaseApi } : {}),
-      }),
-    );
-    // Cancela la petición en curso si cambia la cooperativa o se desmonta el componente,
-    // evitando que una respuesta vieja pise el estado de la cooperativa actual.
+    const peticion = solicitarPagina(paginaInicial);
     return () => {
       peticion.abort();
+      if (peticionActivaRef.current === peticion) {
+        peticionActivaRef.current = null;
+      }
     };
-  }, [cooperativaId, dispatch, paginaInicial, urlBaseApi]);
+  }, [paginaInicial, solicitarPagina]);
 
   const irAPagina = (nuevaPagina: number): void => {
     if (nuevaPagina < 1) {
       return;
     }
-    void dispatch(
-      obtenerCatalogoProductos({
-        cooperativaId,
-        pagina: nuevaPagina,
-        ...(urlBaseApi ? { urlBaseApi } : {}),
-      }),
-    );
+    solicitarPagina(nuevaPagina);
   };
 
   if (estado === 'loading' || estado === 'idle') {
@@ -77,15 +87,40 @@ export function Catalogo({
     );
   }
 
+  const controlesPaginacion = (
+    <nav className={estilos['paginacion'] ?? 'paginacion'} aria-label="Paginación del catálogo">
+      <button
+        type="button"
+        className={estilos['boton'] ?? 'boton'}
+        disabled={paginaActual <= 1}
+        onClick={() => irAPagina(paginaActual - 1)}
+      >
+        Anterior
+      </button>
+      <span className={estilos['indicadorPagina'] ?? 'indicadorPagina'}>
+        Página {paginaActual}
+      </span>
+      <button
+        type="button"
+        className={estilos['boton'] ?? 'boton'}
+        disabled={!haySiguiente}
+        onClick={() => irAPagina(paginaActual + 1)}
+      >
+        Siguiente
+      </button>
+    </nav>
+  );
+
   if (productos.length === 0) {
     return (
-      <div className={estilos['mensajeEstado'] ?? 'mensajeEstado'}>
-        No hay productos disponibles para esta cooperativa en la página {paginaActual}.
-      </div>
+      <section className={estilos['contenedor'] ?? 'contenedor'} aria-label="Catálogo de productos">
+        <div className={estilos['mensajeEstado'] ?? 'mensajeEstado'}>
+          No hay productos disponibles para esta cooperativa en la página {paginaActual}.
+        </div>
+        {paginaActual > 1 ? controlesPaginacion : null}
+      </section>
     );
   }
-
-  const hayPosibleSiguientePagina = productos.length >= TAMANO_PAGINA_CATALOGO;
 
   return (
     <section className={estilos['contenedor'] ?? 'contenedor'} aria-label="Catálogo de productos">
@@ -95,27 +130,7 @@ export function Catalogo({
         ))}
       </div>
 
-      <nav className={estilos['paginacion'] ?? 'paginacion'} aria-label="Paginación del catálogo">
-        <button
-          type="button"
-          className={estilos['boton'] ?? 'boton'}
-          disabled={paginaActual <= 1}
-          onClick={() => irAPagina(paginaActual - 1)}
-        >
-          Anterior
-        </button>
-        <span className={estilos['indicadorPagina'] ?? 'indicadorPagina'}>
-          Página {paginaActual}
-        </span>
-        <button
-          type="button"
-          className={estilos['boton'] ?? 'boton'}
-          disabled={!hayPosibleSiguientePagina}
-          onClick={() => irAPagina(paginaActual + 1)}
-        >
-          Siguiente
-        </button>
-      </nav>
+      {controlesPaginacion}
     </section>
   );
 }

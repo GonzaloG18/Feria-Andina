@@ -20,21 +20,22 @@ export interface Producto {
 }
 
 /**
- * Representación de producto devuelta por `GET /productos?cooperativaId=X&pagina=Y`.
+ * Representación de producto devuelta por `GET /productos?cooperativaId=<uuid>&pagina=<n>`.
  */
 export interface ProductoCatalogo {
-  readonly id: number | string;
+  readonly id: string;
   readonly nombre: string;
   readonly precio: number;
   readonly stock: number;
-  readonly cooperativa_id: number;
+  readonly cooperativaId: string;
 }
 
 export interface PaginacionCatalogo {
-  readonly cooperativaId: number;
+  readonly cooperativaId: string;
   readonly pagina: number;
   readonly porPagina: number;
   readonly cantidad: number;
+  readonly haySiguiente: boolean;
 }
 
 export interface RespuestaCatalogoPaginado {

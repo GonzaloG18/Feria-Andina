@@ -12,16 +12,16 @@ interface RespuestaProducto {
 const URL_BASE_DEFECTO = '/api';
 
 /**
- * Obtiene el catálogo paginado de una cooperativa desde `GET /productos?cooperativaId=X&pagina=Y`.
+ * Obtiene el catálogo paginado de una cooperativa desde `GET /productos?cooperativaId=<uuid>&pagina=<n>`.
  */
 export async function obtenerCatalogoPaginado(
-  cooperativaId: number,
+  cooperativaId: string,
   pagina: number = 1,
   urlBase: string = URL_BASE_DEFECTO,
   signal?: AbortSignal,
 ): Promise<RespuestaCatalogoPaginado> {
   const parametros = new URLSearchParams({
-    cooperativaId: String(cooperativaId),
+    cooperativaId,
     pagina: String(pagina),
   });
   const opciones: OpcionesSolicitud = signal ? { signal } : {};

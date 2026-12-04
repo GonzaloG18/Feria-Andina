@@ -6,7 +6,7 @@ import type { ProductoCatalogo, RespuestaCatalogoPaginado } from '../../types/do
 export type EstadoCargaCatalogo = 'idle' | 'loading' | 'succeeded' | 'failed';
 
 export interface ArgumentosObtenerCatalogo {
-  readonly cooperativaId: number;
+  readonly cooperativaId: string;
   readonly pagina?: number;
   readonly urlBaseApi?: string;
 }
@@ -14,7 +14,9 @@ export interface ArgumentosObtenerCatalogo {
 export interface EstadoCatalogo {
   readonly productos: readonly ProductoCatalogo[];
   readonly paginaActual: number;
-  readonly cooperativaIdActual: number | null;
+  readonly haySiguiente: boolean;
+  readonly cooperativaIdActual: string | null;
+  readonly requestIdActual: string | null;
   readonly estado: EstadoCargaCatalogo;
   readonly error: string | null;
 }
@@ -22,13 +24,15 @@ export interface EstadoCatalogo {
 const estadoInicial: EstadoCatalogo = {
   productos: [],
   paginaActual: 1,
+  haySiguiente: false,
   cooperativaIdActual: null,
+  requestIdActual: null,
   estado: 'idle',
   error: null,
 };
 
 /**
- * Thunk asíncrono que consulta `GET /productos?cooperativaId=X&pagina=Y`.
+ * Thunk asíncrono que consulta `GET /productos?cooperativaId=<uuid>&pagina=<n>`.
  */
 export const obtenerCatalogoProductos = createAsyncThunk<
   RespuestaCatalogoPaginado,
@@ -69,22 +73,28 @@ const catalogoSlice = createSlice({
       .addCase(obtenerCatalogoProductos.pending, (state, action) => {
         state.estado = 'loading';
         state.error = null;
+        state.requestIdActual = action.meta.requestId;
         state.cooperativaIdActual = action.meta.arg.cooperativaId;
         state.paginaActual = action.meta.arg.pagina ?? 1;
       })
       .addCase(obtenerCatalogoProductos.fulfilled, (state, action) => {
+        if (state.requestIdActual !== action.meta.requestId) {
+          return;
+        }
         state.estado = 'succeeded';
         state.productos = [...action.payload.productos];
         state.paginaActual = action.payload.paginacion.pagina;
+        state.haySiguiente = action.payload.paginacion.haySiguiente;
         state.cooperativaIdActual = action.payload.paginacion.cooperativaId;
+        state.requestIdActual = null;
         state.error = null;
       })
       .addCase(obtenerCatalogoProductos.rejected, (state, action) => {
-        if (action.meta.aborted) {
-          // Petición cancelada a propósito (cambio de cooperativa o desmontaje): no es un error.
+        if (action.meta.aborted || state.requestIdActual !== action.meta.requestId) {
           return;
         }
         state.estado = 'failed';
+        state.requestIdActual = null;
         state.error =
           action.payload ?? action.error.message ?? 'Error desconocido al cargar el catálogo.';
       });
