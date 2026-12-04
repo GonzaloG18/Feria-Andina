@@ -26,6 +26,7 @@ export interface Pedido {
   readonly estado: EstadoPedido;
   readonly total: number;
   readonly creadoEn: Date;
+  readonly actualizadoEn?: Date;
 }
 
 export interface Usuario {

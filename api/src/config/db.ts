@@ -1,4 +1,17 @@
-import { Pool, type PoolClient, type PoolConfig, type QueryResult, type QueryResultRow } from 'pg';
+import {
+  Pool,
+  types,
+  type PoolConfig,
+  type QueryResult,
+  type QueryResultRow,
+} from 'pg';
+
+/**
+ * OID de PostgreSQL para columnas `NUMERIC` / `DECIMAL`.
+ * Convierte el texto decimal a `number` redondeado a 2 decimales para evitar artefactos binarios.
+ */
+const OID_NUMERIC = 1700;
+types.setTypeParser(OID_NUMERIC, (valor: string) => Math.round(Number.parseFloat(valor) * 100) / 100);
 
 const cadenaConexion = process.env['DATABASE_URL'];
 
@@ -12,6 +25,20 @@ const configuracionPool: PoolConfig = {
 export const poolDb = new Pool(configuracionPool);
 
 /**
+ * Cliente mínimo expuesto dentro de una transacción: solo permite consultas parametrizadas.
+ */
+export interface ClienteTransaccion {
+  query<T extends QueryResultRow = QueryResultRow>(
+    textoSql: string,
+    parametros?: readonly unknown[],
+  ): Promise<QueryResult<T>>;
+}
+
+export interface ClientePoolTransaccional extends ClienteTransaccion {
+  release(err?: boolean | Error): void;
+}
+
+/**
  * Ejecuta una consulta SQL parametrizada para prevenir inyección SQL.
  */
 export async function consultar<T extends QueryResultRow>(
@@ -22,21 +49,40 @@ export async function consultar<T extends QueryResultRow>(
 }
 
 /**
- * Ejecuta una operación dentro de una transacción PostgreSQL con rollback automático ante errores.
+ * Ejecuta una operación dentro de una transacción PostgreSQL protegiendo el error original
+ * si falla el `ROLLBACK` y descartando conexiones defectuosas del pool.
  */
 export async function ejecutarEnTransaccion<T>(
-  operacion: (cliente: PoolClient) => Promise<T>,
+  operacion: (cliente: ClienteTransaccion) => Promise<T>,
+  obtenerCliente: () => Promise<ClientePoolTransaccional> = () => poolDb.connect(),
 ): Promise<T> {
-  const cliente = await poolDb.connect();
+  const cliente = await obtenerCliente();
+  const clienteTransaccion: ClienteTransaccion = {
+    query: <R extends QueryResultRow = QueryResultRow>(
+      textoSql: string,
+      parametros: readonly unknown[] = [],
+    ) => cliente.query<R>(textoSql, [...parametros]),
+  };
+
+  let errorEnRollback: Error | undefined;
+
   try {
     await cliente.query('BEGIN');
-    const resultado = await operacion(cliente);
+    const resultado = await operacion(clienteTransaccion);
     await cliente.query('COMMIT');
     return resultado;
   } catch (error: unknown) {
-    await cliente.query('ROLLBACK');
+    try {
+      await cliente.query('ROLLBACK');
+    } catch (falloRollback: unknown) {
+      errorEnRollback =
+        falloRollback instanceof Error
+          ? falloRollback
+          : new Error('Error al revertir la transacción en PostgreSQL.');
+      console.error('[db:rollback]', errorEnRollback.message);
+    }
     throw error;
   } finally {
-    cliente.release();
+    cliente.release(errorEnRollback);
   }
 }

@@ -74,8 +74,24 @@ const COLUMNAS_PEDIDO = `
   cooperativa_id AS "cooperativaId",
   estado,
   total,
-  creado_en AS "creadoEn"
+  creado_en AS "creadoEn",
+  actualizado_en AS "actualizadoEn"
 `;
+
+function aCentavos(monto: number): number {
+  return Math.round(monto * 100);
+}
+
+function desdeCentavos(centavos: number): number {
+  return centavos / 100;
+}
+
+/**
+ * Calcula `precioUnitario * cantidad` operando en centavos enteros para evitar errores IEEE-754.
+ */
+export function calcularSubtotalMonetario(precioUnitario: number, cantidad: number): number {
+  return desdeCentavos(aCentavos(precioUnitario) * cantidad);
+}
 
 /**
  * Comprueba si un valor corresponde a un EstadoPedido válido del dominio.
@@ -316,7 +332,7 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
       throw new ErrorAplicacion('Cooperativa no encontrada o inactiva.', 404);
     }
 
-    let totalPedido = 0;
+    let totalEnCentavos = 0;
     const preciosPorProducto = new Map<string, number>();
 
     for (const item of itemsOrdenados) {
@@ -350,8 +366,10 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
       ]);
 
       preciosPorProducto.set(producto.id, producto.precioUnitario);
-      totalPedido += producto.precioUnitario * item.cantidad;
+      totalEnCentavos += aCentavos(producto.precioUnitario) * item.cantidad;
     }
+
+    const totalPedido = desdeCentavos(totalEnCentavos);
 
     const consultaPedido = await cliente.query<Pedido>(
       `INSERT INTO pedidos (comprador_id, cooperativa_id, estado, total)
@@ -390,7 +408,7 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
         productoId,
         cantidad: item.cantidad,
         precioUnitario,
-        subtotal: item.cantidad * precioUnitario,
+        subtotal: calcularSubtotalMonetario(precioUnitario, item.cantidad),
       });
     }
 
@@ -457,7 +475,8 @@ export async function cambiarEstadoPedido(
 
     const actualizacion = await cliente.query<Pedido>(
       `UPDATE pedidos
-       SET estado = $1
+       SET estado = $1,
+           actualizado_en = NOW()
        WHERE id = $2
        RETURNING ${COLUMNAS_PEDIDO}`,
       [nuevoEstado, pedidoActual.id],

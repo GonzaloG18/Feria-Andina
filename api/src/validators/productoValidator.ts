@@ -2,11 +2,25 @@ import type { NextFunction, Request, Response } from 'express';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 
 export interface ParametrosCatalogoProductos {
-  readonly cooperativaId: number;
+  readonly cooperativaId: string;
   readonly pagina: number;
 }
 
+const PATRON_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PATRON_ENTERO_POSITIVO = /^[1-9]\d*$/;
+
+/**
+ * Verifica que un valor recibido por query sea un UUID válido y lo normaliza en minúsculas.
+ */
+function parsearUuid(valor: unknown): string | null {
+  if (typeof valor !== 'string') {
+    return null;
+  }
+
+  const limpio = valor.trim().toLowerCase();
+  return PATRON_UUID.test(limpio) ? limpio : null;
+}
 
 /**
  * Verifica que un valor recibido por query represente estrictamente un entero positivo (>= 1).
@@ -26,16 +40,16 @@ function parsearEnteroPositivo(valor: unknown): number | null {
 }
 
 /**
- * Extrae y valida los parámetros query `cooperativaId` (obligatorio) y `pagina` (opcional, default 1).
- * Lanza ErrorAplicacion(400) si alguno incumple el formato de entero positivo.
+ * Extrae y valida los parámetros query `cooperativaId` (UUID obligatorio) y `pagina` (entero >= 1, default 1).
+ * Lanza ErrorAplicacion(400) si alguno incumple su formato.
  */
 export function parsearQueryCatalogoProductos(
   query: Request['query'],
 ): ParametrosCatalogoProductos {
-  const cooperativaId = parsearEnteroPositivo(query['cooperativaId']);
+  const cooperativaId = parsearUuid(query['cooperativaId']);
   if (cooperativaId === null) {
     throw new ErrorAplicacion(
-      'El parámetro cooperativaId es obligatorio y debe ser un entero positivo.',
+      'El parámetro cooperativaId es obligatorio y debe tener formato UUID válido.',
       400,
     );
   }

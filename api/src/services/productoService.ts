@@ -4,21 +4,25 @@ import type { Producto } from '../types/dominio.js';
 
 export const LIMITE_PRODUCTOS_POR_PAGINA = 20;
 
+const PATRON_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export interface ProductoCatalogo {
-  readonly id: number | string;
+  readonly id: string;
   readonly nombre: string;
   readonly precio: number;
   readonly stock: number;
-  readonly cooperativa_id: number;
+  readonly cooperativaId: string;
 }
 
 export interface ResultadoCatalogoProductos {
   readonly productos: readonly ProductoCatalogo[];
   readonly paginacion: {
-    readonly cooperativaId: number;
+    readonly cooperativaId: string;
     readonly pagina: number;
     readonly porPagina: number;
     readonly cantidad: number;
+    readonly haySiguiente: boolean;
   };
 }
 
@@ -42,21 +46,21 @@ const COLUMNAS_PRODUCTO_DETALLE = `
 `;
 
 /**
- * Consulta paginada de productos por cooperativa (20 por página) seleccionando únicamente
- * las columnas requeridas por el frontend (`id`, `nombre`, `precio`, `stock`, `cooperativa_id`)
- * mediante consulta SQL parametrizada. La columna real del modelo es `precio_unitario`
- * y se expone con el alias `precio` que espera el contrato del endpoint.
+ * Consulta paginada de productos por cooperativa (20 por página) proyectando las columnas
+ * requeridas en camelCase (`id`, `nombre`, `precio`, `stock`, `cooperativaId`) y pidiendo
+ * `LIMITE + 1` filas para determinar con exactitud si existe una página siguiente (`haySiguiente`).
  *
- * @param cooperativaId Identificador entero positivo de la cooperativa.
+ * @param cooperativaId Identificador UUID de la cooperativa.
  * @param pagina Número de página entero positivo (por defecto 1).
  */
 export async function listarProductosPorCooperativa(
-  cooperativaId: number,
+  cooperativaId: string,
   pagina = 1,
 ): Promise<ResultadoCatalogoProductos> {
-  if (!Number.isSafeInteger(cooperativaId) || cooperativaId < 1) {
+  const idLimpio = cooperativaId.trim().toLowerCase();
+  if (!PATRON_UUID.test(idLimpio)) {
     throw new ErrorAplicacion(
-      'El parámetro cooperativaId es obligatorio y debe ser un entero positivo.',
+      'El parámetro cooperativaId es obligatorio y debe tener formato UUID válido.',
       400,
     );
   }
@@ -68,23 +72,28 @@ export async function listarProductosPorCooperativa(
   }
 
   const desplazamiento = (pagina - 1) * LIMITE_PRODUCTOS_POR_PAGINA;
+  const limiteConSondeo = LIMITE_PRODUCTOS_POR_PAGINA + 1;
 
   const resultado = await consultar<ProductoCatalogo>(
-    `SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id
+    `SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id AS "cooperativaId"
      FROM productos
      WHERE cooperativa_id = $1
      ORDER BY id ASC
      LIMIT $2 OFFSET $3`,
-    [cooperativaId, LIMITE_PRODUCTOS_POR_PAGINA, desplazamiento],
+    [idLimpio, limiteConSondeo, desplazamiento],
   );
 
+  const haySiguiente = resultado.rows.length > LIMITE_PRODUCTOS_POR_PAGINA;
+  const productosPagina = resultado.rows.slice(0, LIMITE_PRODUCTOS_POR_PAGINA);
+
   return {
-    productos: resultado.rows,
+    productos: productosPagina,
     paginacion: {
-      cooperativaId,
+      cooperativaId: idLimpio,
       pagina,
       porPagina: LIMITE_PRODUCTOS_POR_PAGINA,
-      cantidad: resultado.rows.length,
+      cantidad: productosPagina.length,
+      haySiguiente,
     },
   };
 }
