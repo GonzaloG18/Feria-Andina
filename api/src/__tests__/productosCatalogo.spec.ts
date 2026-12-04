@@ -56,7 +56,10 @@ describe('GET /productos · Catálogo paginado por cooperativa (Supertest)', () 
     expect(llamada).toBeDefined();
     const [sqlEjecutado, parametrosEjecutados] = llamada ?? ['', []];
 
-    expect(sqlEjecutado).toContain('SELECT id, nombre, precio, stock, cooperativa_id');
+    expect(sqlEjecutado).toContain(
+      'SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id',
+    );
+    expect(sqlEjecutado).not.toContain('SELECT *');
     expect(sqlEjecutado).toContain('WHERE cooperativa_id = $1');
     expect(sqlEjecutado).toContain('LIMIT $2 OFFSET $3');
     expect(parametrosEjecutados).toEqual([4, 20, 0]);

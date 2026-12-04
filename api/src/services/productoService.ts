@@ -44,7 +44,8 @@ const COLUMNAS_PRODUCTO_DETALLE = `
 /**
  * Consulta paginada de productos por cooperativa (20 por página) seleccionando únicamente
  * las columnas requeridas por el frontend (`id`, `nombre`, `precio`, `stock`, `cooperativa_id`)
- * mediante consulta SQL parametrizada.
+ * mediante consulta SQL parametrizada. La columna real del modelo es `precio_unitario`
+ * y se expone con el alias `precio` que espera el contrato del endpoint.
  *
  * @param cooperativaId Identificador entero positivo de la cooperativa.
  * @param pagina Número de página entero positivo (por defecto 1).
@@ -69,7 +70,7 @@ export async function listarProductosPorCooperativa(
   const desplazamiento = (pagina - 1) * LIMITE_PRODUCTOS_POR_PAGINA;
 
   const resultado = await consultar<ProductoCatalogo>(
-    `SELECT id, nombre, precio, stock, cooperativa_id
+    `SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id
      FROM productos
      WHERE cooperativa_id = $1
      ORDER BY id ASC
