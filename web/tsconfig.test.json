@@ -9,5 +9,5 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "exclude": ["src/__tests__/**/*.test.tsx", "src/client/main.tsx", "src/client/dev/**"]
+  "exclude": ["src/__tests__/**/*.test.tsx", "src/client/main.tsx"]
 }

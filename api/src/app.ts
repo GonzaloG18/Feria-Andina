@@ -23,6 +23,14 @@ export function crearAplicacion() {
 
   app.use(express.json({ limit: '100kb' }));
 
+  app.get('/', (_req: Request, res: Response) => {
+    res.json({
+      servicio: 'Feria Andina API',
+      estado: 'ok',
+      endpoints: ['/salud', '/cooperativas', '/productos', '/pedidos', '/autenticacion'],
+    });
+  });
+
   app.get('/salud', (_req: Request, res: Response) => {
     res.json({ estado: 'ok' });
   });

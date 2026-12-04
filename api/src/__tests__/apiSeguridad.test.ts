@@ -67,7 +67,12 @@ describe('Aplicación Express y middlewares de seguridad', () => {
     });
   });
 
-  it('responde /salud con cabeceras de seguridad y sin x-powered-by', async () => {
+  it('responde / y /salud con cabeceras de seguridad y sin x-powered-by', async () => {
+    const rRaiz = await fetch(`${urlBase}/`);
+    assert.equal(rRaiz.status, 200);
+    const cuerpoRaiz = (await rRaiz.json()) as { servicio: string; estado: string };
+    assert.equal(cuerpoRaiz.estado, 'ok');
+
     const respuesta = await fetch(`${urlBase}/salud`);
     assert.equal(respuesta.status, 200);
     assert.equal(respuesta.headers.get('x-powered-by'), null);

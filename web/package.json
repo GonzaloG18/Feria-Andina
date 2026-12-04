@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "build": "vite build",
     "preview:ssr": "tsc -p tsconfig.test.json && node dist/server/servidorVistaPrevia.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.vitest.json --noEmit",
     "lint": "eslint src",

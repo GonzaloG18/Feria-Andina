@@ -1,87 +1,142 @@
 # Feria Andina
 
-Plataforma de comercio para cooperativas andinas organizada en dos paquetes independientes bajo una estructura fija:
+Plataforma web para la gestión de catálogo de productos y pedidos directos a cooperativas regionales andinas. El repositorio está organizado en dos paquetes independientes (`/web` y `/api`) con tipado estricto en TypeScript y pruebas automatizadas.
 
-- `/web`: Frontend en React, TypeScript estricto, Redux Toolkit y MUI con separación entre Server Components (RSC) y Client Components.
-- `/api`: Backend en Node.js, Express y PostgreSQL con capa de servicios, transacciones y controles de seguridad.
+## 1. Stack tecnológico
 
-## Estructura del repositorio
+- **Frontend (`/web` — `feria-andina-web`):**
+  - React `^18.3.1` y TypeScript `^5.6.3` (separación entre componentes servidor y cliente `'use client'`).
+  - Estado global con Redux Toolkit `^2.3.0` y React Redux `^9.1.2`.
+  - Interfaz con Material UI (`@mui/material ^6.1.6`, Emotion `^11.13.x`) y CSS Modules.
+  - Entorno de desarrollo y testing con Vite, Vitest `^5.1.2`, React Testing Library `^16.3.3` (`jsdom ^29.1.1`) y ESLint `^9.14.0` (`typescript-eslint ^8.15.0`).
+- **Backend (`/api` — `feria-andina-api`):**
+  - Node.js con Express `^4.21.1` (ESM `"type": "module"`) y TypeScript `^5.6.3`.
+  - Acceso a datos y transacciones sobre PostgreSQL con `pg ^8.13.1`.
+  - Seguridad con `bcrypt ^6.0.0`, `helmet ^8.0.0` y `cors ^2.8.5`.
+  - Testing y calidad con Vitest `^5.1.2`, Supertest `^7.3.2`, PGlite (`@electric-sql/pglite ^0.6.1`, `@electric-sql/pglite-socket ^0.3.1`) y ESLint `^9.14.0`.
 
-```text
-.
-├── .agents/
-│   └── skills/        # Skills del proyecto (nuevo-endpoint, debug-error, refactor-seguro)
-├── .gitignore         # Excluye .env, node_modules/ y compilados desde el primer commit
-├── AGENTS.md          # Instrucciones y restricciones para agentes de IA
-├── README.md          # Documentación general del proyecto
-├── docs/              # Especificaciones api-pedidos.md, api-productos.md, web-catalogo.md y bitácoras M2/M3
-├── api/               # API REST en Node.js + Express + PostgreSQL
-│   ├── README.md
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── src/
-└── web/               # Frontend en React + Redux Toolkit + MUI
-    ├── README.md
-    ├── package.json
-    ├── tsconfig.json
-    └── src/
-```
+---
 
-## Compatibilidad de versiones
+## 2. Requisitos previos
 
-| Capa | Tecnología / Paquete | Versión |
-| :--- | :--- | :--- |
-| Runtime | Node.js | `>= 22.0.0` (probado en `v22.20.0`) |
-| Lenguaje | TypeScript | `^5.6.3` (`strict`, sin `any`) |
-| `/web` | React / React DOM | `^18.3.1` |
-| `/web` | Redux Toolkit / React Redux | `^2.3.0` / `^9.1.2` |
-| `/web` | MUI / Emotion | `^6.1.6` / `^11.13.x` |
-| `/api` | Express (`@types/express`) | `^4.21.1` (`^4.17.21`) |
-| `/api` | PostgreSQL (`pg`) | `^8.13.1` (`@types/pg ^8.11.10`) |
-| `/api` | `bcrypt` | `^6.0.0` (`@types/bcrypt ^5.0.2`) |
-| `/api` | `helmet` / `cors` | `^8.0.0` / `^2.8.5` |
-| Calidad | ESLint / `typescript-eslint` | `^9.14.0` / `^8.15.0` |
-| Testing `/api` | Vitest / Supertest / PGlite | `^5.1.2` / `^7.3.2` (PostgreSQL real para integración) |
-| Testing `/web` | Vitest / React Testing Library | `^5.1.2` / `^16.3.3` (`jsdom ^29.1.1`) |
+- **Node.js:** `>= 22.0.0` (declarado en el campo `engines` de `api/package.json` y `web/package.json`) junto con `npm`.
+- **Base de datos:** **PostgreSQL** para levantar el servidor `/api` conectado a una base persistente.
+  *(Nota: para ejecutar `npm test` en `/api` no es necesario tener PostgreSQL instalado localmente, ya que la suite de integración levanta una instancia PostgreSQL efímera con PGlite cuando `DATABASE_URL` no está definida).*
 
-## Dominio
+---
 
-Los nombres del dominio se mantienen en español en todo el código:
+## 3. Instalación y puesta en marcha paso a paso
 
-- `Cooperativa`: organización productora asociada (`id`, `nombre`, `region`, `activa`).
-- `Producto`: ítem ofertado por una cooperativa (`cooperativaId`, `precioUnitario`, `stock`, `unidad`).
-- `Pedido`: orden realizada por un comprador hacia una cooperativa (`estado`, `total`, `items`, `creadoEn`).
-- `Usuario`: cuenta con rol `comprador`, `cooperativa` o `administrador`.
-
-## Comandos
-
-Ejecutar dentro de `/web` o `/api` según corresponda (solo ejecutar `npm install` cuando esté autorizado):
+### 3.1 Clonar el repositorio
 
 ```bash
-npm install
-npm run typecheck
-npm run lint
-npm test
+git clone https://github.com/GonzaloG18/Feria-Andina.git
+cd Feria-Andina
 ```
 
-## Skills del proyecto (`.agents/skills/`)
+### 3.2 Instalar dependencias en cada paquete
 
-- [`nuevo-endpoint`](./.agents/skills/nuevo-endpoint/SKILL.md): crea un endpoint en `/api` siguiendo el contrato de `docs/` y `api/README.md`, la capa de servicios y middlewares de seguridad.
-- [`debug-error`](./.agents/skills/debug-error/SKILL.md): analiza un error con su *stack trace*, localiza la causa raíz y valida el fix con un test de regresión.
-- [`refactor-seguro`](./.agents/skills/refactor-seguro/SKILL.md): refactoriza código con criterios explícitos sin cambiar su comportamiento y manteniendo los tests existentes pasando sin modificaciones.
+El repositorio no tiene un `package.json` en la raíz; las dependencias se instalan por separado en `/api` y `/web`:
 
-## Flujo de trabajo con Git
+```bash
+cd api
+npm ci
 
-- **Repositorio:** https://github.com/GonzaloG18/Feria-Andina
-- **Estrategia:** una rama por tarea (`feat/...`, `fix/...`, `docs/...`) y commits chicos con Conventional Commits.
-- **Seguridad desde el primer commit:** `.gitignore` excluye `.env`, `.env.*`, `node_modules/` y `dist/`.
-- **Validación local previa:** probar localmente (`typecheck`, `lint`, `test`) antes de avanzar a nuevas tareas.
+cd ../web
+npm ci
+```
 
-## Registro de cambios documentados
+*(Si no utilizas instalación limpia por lockfile, también puedes usar `npm install` en cada carpeta).*
 
-- Estructura inicial `/web` y `/api` con configuración TypeScript estricta.
-- Capa de servicios transaccional y de autenticación (`bcrypt`) en `/api` y servicios `fetch` en `/web`.
-- Regla en [AGENTS.md](./AGENTS.md) para mantener la documentación sincronizada ante cada cambio de código.
-- Incorporación de `.gitignore` y reglas de flujo Git (rama por tarea, commits chicos, pruebas locales primero y confirmación previa antes de descargar o commitear).
-- Actualización de `bcrypt` a `^6.0.0` (0 vulnerabilidades en `npm audit`), configuración de ESLint 9 con `typescript-eslint` (`eslint.config.mjs`) y suites iniciales de tests con `node:test` en `/api` y `/web`.
-- Creación de los 3 skills del workspace en `.agents/skills/` (`nuevo-endpoint`, `debug-error`, `refactor-seguro`) con encabezados YAML y ejemplos *few-shot* del proyecto.
+### 3.3 Configurar variables de entorno
+
+Los archivos `.env` y `.env.*` están excluidos en `.gitignore` y el repositorio no incluye un `.env.example`. Exporta en tu entorno las variables que lee cada módulo:
+
+**Variables leídas en `/api`:**
+- `DATABASE_URL`: cadena de conexión a PostgreSQL (`api/src/config/db.ts`).
+- `PORT`: puerto HTTP del servidor Express (`api/src/server.ts`, valor por defecto `4000`).
+- `CORS_ORIGIN`: origen permitido para peticiones CORS (`api/src/app.ts`; si no se define, CORS permanece deshabilitado).
+- `NODE_ENV`: entorno de ejecución (`api/src/middlewares/errores.ts`; en `production` oculta detalles de errores internos).
+
+**Variables opcionales leídas en `/web`:**
+- `VITE_API_URL`: URL base de la API para el cliente en producción (`web/src/client/main.tsx`, por defecto `/api`).
+- `VITE_COOPERATIVA_ID`: UUID de cooperativa inicial por defecto en producción (`web/src/client/main.tsx`).
+- `WEB_PORT` y `API_URL`: usadas únicamente por el servidor opcional de vista previa SSR (`web/src/server/servidorVistaPrevia.tsx`, valores por defecto `3000` y `http://127.0.0.1:4000`).
+
+### 3.4 Inicialización de la base de datos
+
+Actualmente no hay un script de migración en `api/package.json`. Antes de iniciar `/api` contra tu instancia de PostgreSQL, crea las tablas del dominio (`cooperativas`, `usuarios`, `productos`, `pedidos`, `items_pedido`) siguiendo la definición documentada en [docs/api-pedidos.md](./docs/api-pedidos.md).
+
+---
+
+## 4. Comandos disponibles
+
+### Backend (`/api`)
+
+Ejecutar desde la carpeta `api/`:
+
+| Comando | Script en `api/package.json` | Descripción |
+| :--- | :--- | :--- |
+| `npm run build` | `tsc` | Compila el código TypeScript hacia `api/dist/`. |
+| `npm start` | `node dist/server.js` | Inicia el servidor HTTP compilado (ejecutar `npm run build` antes). |
+| `npm run typecheck` | `tsc --noEmit` | Verifica tipos estrictos sin emitir archivos. |
+| `npm run lint` | `eslint src` | Ejecuta el linter ESLint sobre `api/src/`. |
+| `npm test` | `vitest run && npm run build && node --test "dist/__tests__/*.test.js"` | Corre todas las suites unitarias, de integración (Supertest + PostgreSQL) y de seguridad. |
+
+### Frontend (`/web`)
+
+Ejecutar desde la carpeta `web/`:
+
+| Comando | Script en `web/package.json` | Descripción |
+| :--- | :--- | :--- |
+| `npm run dev` | `vite` | Inicia el servidor de desarrollo interactivo con Vite en `http://127.0.0.1:5173`. |
+| `npm run build` | `vite build` | Genera el bundle estático de producción en `web/dist/`. |
+| `npm run preview:ssr` | `tsc -p tsconfig.test.json && node dist/server/servidorVistaPrevia.js` | Compila y levanta el servidor local de vista previa SSR. |
+| `npm run typecheck` | `tsc --noEmit && tsc -p tsconfig.vitest.json --noEmit` | Verifica el tipado estricto de la aplicación y de los tests. |
+| `npm run lint` | `eslint src` | Revisa el estilo y las reglas de TypeScript en `web/src/`. |
+| `npm test` | `vitest run && tsc -p tsconfig.test.json && node --test "dist/__tests__/*.test.js"` | Ejecuta los tests de componentes con React Testing Library y los tests de store/servicios. |
+
+---
+
+## 5. Estructura del proyecto
+
+```text
+Feria-Andina/
+├── .agents/
+│   └── skills/                # Skills reutilizables para agentes de IA (nuevo-endpoint, debug-error, refactor-seguro)
+├── api/                       # Backend REST en Node.js + Express + PostgreSQL
+│   ├── src/
+│   │   ├── config/            # Pool de conexiones y helper transaccional (db.ts)
+│   │   ├── routes/            # Definición declarativa de rutas (/autenticacion, /cooperativas, /productos, /pedidos)
+│   │   ├── validators/        # Validación estructural de params, query y body
+│   │   ├── middlewares/       # Autenticación, autorización por rol/cooperativa y manejo centralizado de errores
+│   │   ├── controllers/       # Adaptadores HTTP (extracción de request y respuesta JSON)
+│   │   ├── services/          # Reglas de negocio, máquina de estados, control anti-IDOR y consultas SQL
+│   │   ├── types/             # Interfaces y tipos estrictos del dominio en español
+│   │   ├── utils/             # Hashing de contraseñas con bcrypt y utilidades compartidas
+│   │   ├── __tests__/         # Suites unitarias y de integración con Vitest, Supertest y node:test
+│   │   ├── app.ts             # Configuración de Express, helmet y CORS
+│   │   └── server.ts          # Punto de entrada HTTP y cierre ordenado (SIGTERM/SIGINT)
+│   ├── eslint.config.mjs
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── vitest.config.mjs
+├── web/                       # Frontend en React + TypeScript + Redux Toolkit + MUI / CSS Modules
+│   ├── src/
+│   │   ├── server/            # Componentes servidor (RSC) y servidor local de vista previa SSR
+│   │   ├── client/            # Componentes cliente ('use client': Catalogo, TarjetaProducto, ProveedoresCliente)
+│   │   ├── services/          # Cliente fetch tipado y servicios HTTP de productos y pedidos
+│   │   ├── store/             # Configuración de Redux Toolkit, hooks tipados y slices (catalogo, producto)
+│   │   ├── types/             # Tipos del dominio, CSS Modules y entorno Vite
+│   │   └── __tests__/         # Pruebas con React Testing Library (Vitest/jsdom) y node:test
+│   ├── index.html
+│   ├── eslint.config.mjs
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── vite.config.mjs
+│   └── vitest.config.mjs
+├── docs/                      # Especificaciones técnicas (api-pedidos.md, api-productos.md, web-catalogo.md) y bitácoras (M2, M3)
+├── AGENTS.md                  # Reglas de arquitectura, seguridad y checklist de calidad para agentes de IA
+├── .gitignore                 # Exclusión de node_modules/, dist/ y archivos .env
+└── README.md                  # Guía principal del repositorio
+```

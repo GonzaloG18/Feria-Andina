@@ -16,9 +16,9 @@ El estado global del catálogo reside en `web/src/store/slices/catalogoSlice.ts`
    - `requestIdActual`: `null` (previene condiciones de carrera ante respuestas fuera de orden)
    - `estado`: `'idle'` (`'idle' | 'loading' | 'succeeded' | 'failed'`)
    - `error`: `null`
-2. **Despacho desde `Catalogo.tsx` y separación DEV/PROD:**
+2. **Despacho desde `Catalogo.tsx` y vista lista para producción:**
    - El componente cliente `Catalogo` usa exclusivamente `useAppDispatch` y `useAppSelector` (`web/src/store/hooks.ts`), cancela la solicitud previa en un `useRef` tanto en `useEffect` como al paginar con `irAPagina`, y mantiene visible el botón **Anterior** incluso si una página `> 1` llega vacía.
-   - En `main.tsx`, el selector de escenarios de demostración (`PanelDesarrolloCatalogo.tsx`) se monta únicamente cuando `import.meta.env.DEV === true`, quedando excluido del bundle de producción.
+   - `main.tsx` renderiza directamente la interfaz limpia de **Feria Andina** conectada a `VITE_API_URL` (por defecto `/api`), sin controles de depuración ni botones de prueba de error.
 3. **Transiciones del ciclo de petición:**
    - **`pending` (`estado = 'loading'`):** limpia errores previos, actualiza `cooperativaIdActual` y `paginaActual`, y `Catalogo.tsx` muestra el indicador accesible `role="status"`.
    - **`fulfilled` (`estado = 'succeeded'`):** almacena `productos` y `paginacion.pagina`. Si la lista viene vacía, `Catalogo.tsx` muestra el estado vacío; si trae ítems, renderiza `<TarjetaProducto key={producto.id} producto={producto} />` con CSS Modules (`Catalogo.module.css`).
