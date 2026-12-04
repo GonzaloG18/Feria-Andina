@@ -14,7 +14,7 @@ Plataforma de comercio para cooperativas andinas organizada en dos paquetes inde
 ├── .gitignore         # Excluye .env, node_modules/ y compilados desde el primer commit
 ├── AGENTS.md          # Instrucciones y restricciones para agentes de IA
 ├── README.md          # Documentación general del proyecto
-├── docs/              # Especificación api-pedidos.md y bitácora bitacora-m2.md
+├── docs/              # Especificaciones api-pedidos.md, api-productos.md y bitacora-m2.md
 ├── api/               # API REST en Node.js + Express + PostgreSQL
 │   ├── README.md
 │   ├── package.json
@@ -41,6 +41,7 @@ Plataforma de comercio para cooperativas andinas organizada en dos paquetes inde
 | `/api` | `bcrypt` | `^6.0.0` (`@types/bcrypt ^5.0.2`) |
 | `/api` | `helmet` / `cors` | `^8.0.0` / `^2.8.5` |
 | Calidad | ESLint / `typescript-eslint` | `^9.14.0` / `^8.15.0` |
+| Testing `/api` | Vitest / Supertest | `^5.1.2` / `^7.3.2` |
 
 ## Dominio
 

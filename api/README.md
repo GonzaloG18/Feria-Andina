@@ -7,7 +7,8 @@ Backend REST construido con Node.js (`>=22.0.0`), Express (`^4.21.1`), PostgreSQ
 ```text
 src/
 ├── __tests__/
-│   └── apiSeguridad.test.ts     # Pruebas de bcrypt, validación y endpoints/middlewares
+│   ├── apiSeguridad.test.ts     # Pruebas de bcrypt, validación y endpoints/middlewares (node:test)
+│   └── productosCatalogo.spec.ts # Pruebas de integración con Vitest + Supertest para GET /productos
 ├── app.ts                       # Configuración de Express, helmet, cors y montaje de rutas
 ├── server.ts                    # Arranque HTTP y apagado ordenado (SIGTERM/SIGINT)
 ├── config/
@@ -37,7 +38,8 @@ src/
 │   └── validacion.ts            # Re-exportación compatible de validadores comunes
 └── validators/
     ├── comunValidator.ts        # leerCuerpoObjeto() y leerParametroObligatorio()
-    └── pedidoValidator.ts       # Validación estructural de payloads y filtros de pedidos
+    ├── pedidoValidator.ts       # Validación estructural de payloads y filtros de pedidos
+    └── productoValidator.ts     # Validación de cooperativaId y pagina para GET /productos
 ```
 
 ## Endpoints actuales
@@ -50,7 +52,7 @@ src/
 | `GET` | `/cooperativas` | Pública | `listarCooperativasActivas` |
 | `GET` | `/cooperativas/:id` | Pública | `obtenerCooperativaPorId` |
 | `POST` | `/cooperativas` | Auth + rol `administrador` | `crearCooperativa` |
-| `GET` | `/productos` | Pública | `listarProductosDisponibles` |
+| `GET` | `/productos` | Pública (`?cooperativaId=<int>&pagina=<int>`, 20/pág.) | `listarProductosPorCooperativa` |
 | `GET` | `/productos/:id` | Pública | `obtenerProductoPorId` |
 | `POST` | `/productos` | Auth + rol `cooperativa`/`administrador` + cooperativa | `crearProducto` |
 | `GET` | `/pedidos` | Auth (alcance por rol + filtros/paginación) | `listarPedidos` |
