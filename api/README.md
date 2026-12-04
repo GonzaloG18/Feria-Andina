@@ -7,8 +7,10 @@ Backend REST construido con Node.js (`>=22.0.0`), Express (`^4.21.1`), PostgreSQ
 ```text
 src/
 ├── __tests__/
-│   ├── apiSeguridad.test.ts     # Pruebas de bcrypt, validación y endpoints/middlewares (node:test)
-│   └── productosCatalogo.spec.ts # Pruebas de integración con Vitest + Supertest para GET /productos
+│   ├── apiSeguridad.test.ts        # Pruebas de bcrypt, validación y endpoints/middlewares (node:test)
+│   ├── crearPedido.unit.spec.ts    # Pruebas unitarias de crearPedido (casos borde de stock 1, 2 y 3)
+│   ├── pedidos.integracion.spec.ts # Pruebas de integración Supertest + PostgreSQL real para POST /pedidos
+│   └── productosCatalogo.spec.ts   # Pruebas de integración con Vitest + Supertest para GET /productos
 ├── app.ts                       # Configuración de Express, helmet, cors y montaje de rutas
 ├── server.ts                    # Arranque HTTP y apagado ordenado (SIGTERM/SIGINT)
 ├── config/
@@ -85,5 +87,5 @@ npm run build      # Compila a dist/
 npm start          # Ejecuta dist/server.js
 npm run typecheck  # tsc --noEmit
 npm run lint       # eslint src (ESLint 9 + typescript-eslint)
-npm test           # Compila y ejecuta node --test sobre dist/__tests__/*.test.js
+npm test           # Ejecuta suites Vitest (unitarias + Supertest con PostgreSQL de prueba en 5433) y node --test
 ```
