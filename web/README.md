@@ -1,57 +1,54 @@
 # Feria Andina · Web (`/web`)
 
-Frontend en React (`^18.3.1`), TypeScript estricto (`^5.6.3`), Redux Toolkit (`^2.3.0`) y MUI (`^6.1.6`).
+Frontend en React (`^18.3.1`), TypeScript estricto (`^5.6.3`), Redux Toolkit (`^2.3.0`), MUI (`^6.1.6`) y CSS Modules con identidad visual **Andino Terracota y Pizarra**.
 
-## Arquitectura y separación RSC
-
-El código separa estrictamente los **React Server Components** de los **Client Components** (`'use client'`):
+## Estructura de módulos
 
 ```text
 src/
 ├── __tests__/
-│   ├── TarjetaProducto.test.tsx    # Pruebas RTL (Vitest + jsdom) para TarjetaProducto y Catalogo
-│   └── tiendaYServicios.test.ts    # Pruebas de store Redux Toolkit, catalogoSlice y cliente HTTP
+│   ├── CarritoCompras.test.tsx     # Pruebas RTL de carrito (+ / −, tope de stock, total ARS en vivo y POST /pedidos con JWT)
+│   ├── TarjetaProducto.test.tsx    # Pruebas RTL de TarjetaProducto (caso crítico "Sin stock") y Catalogo paginado
+│   └── tiendaYServicios.test.ts    # Pruebas de store Redux Toolkit, catalogoSlice y cliente HTTP (node:test)
 ├── server/
-│   ├── CatalogoServer.tsx          # RSC async: carga catálogo vía productoService
-│   └── servidorVistaPrevia.tsx     # Servidor SSR local para vista previa en http://localhost:3000
+│   ├── CatalogoServer.tsx          # React Server Component (RSC) asíncrono
+│   └── servidorVistaPrevia.tsx     # Servidor SSR local opcional
 ├── client/
-│   ├── Catalogo.tsx                # 'use client': vista paginada conectada con useAppSelector/useAppDispatch
-│   ├── Catalogo.module.css         # Estilos CSS Modules del contenedor y paginación
-│   ├── TarjetaProducto.tsx         # 'use client': tarjeta tipada con formato ARS ($) y "Sin stock"
-│   ├── TarjetaProducto.module.css  # Estilos CSS Modules de cada tarjeta de producto
-│   ├── ProveedoresCliente.tsx      # 'use client': Redux Provider + MUI ThemeProvider + CssBaseline
-│   └── ListaProductosCliente.tsx   # 'use client': consume y sincroniza store con MUI Grid2/Card
+│   ├── main.tsx                    # Punto de entrada SPA: barra superior, navegación por rol y pie de página
+│   ├── PantallaAcceso.tsx          # Acceso rápido demo (cooperativas/compradores) + login/registro manual
+│   ├── Catalogo.tsx                # Catálogo paginado sincronizado con el stock del carrito
+│   ├── TarjetaProducto.tsx         # Tarjeta con precio ARS ($), stock y controles rápidos de carrito
+│   ├── CarritoCompras.tsx          # Carrito lateral con botones + / −, cálculo en centavos, vaciar y compra segura
+│   ├── VistaMisPedidos.tsx         # Historial de compras del usuario y cancelación con restitución de stock
+│   ├── PanelCooperativa.tsx        # Gestión cooperativa: Productos (ABM), Pedidos recibidos y Panel de ventas
+│   ├── ProveedoresCliente.tsx      # Redux Provider + MUI ThemeProvider (paleta Terracota #9a3412 y Pizarra #1e293b)
+│   └── FeriaAndinaApp.module.css   # Sistema visual Andino Terracota y Pizarra encapsulado
 ├── services/
-│   ├── httpCliente.ts              # Cliente fetch nativo tipado (ErrorHttp, solicitarJson)
-│   ├── productoService.ts          # obtenerCatalogoPaginado(), listarProductos(), obtenerProducto()
-│   └── pedidoService.ts            # listarPedidos(), obtenerPedido(), crearPedido(), actualizarEstadoPedido()
+│   ├── httpCliente.ts              # Cliente fetch tipado con soporte Bearer JWT y AbortSignal
+│   ├── autenticacionService.ts     # Login, registro, cuentas demo y perfil
+│   ├── cooperativaService.ts       # Listado de cooperativas activas
+│   ├── productoService.ts          # Catálogo paginado y ABM de productos para cooperativas
+│   └── pedidoService.ts            # Creación de pedidos, listado, cambio de estado y resumen de ventas
 ├── store/
 │   ├── hooks.ts                    # Hooks tipados useAppDispatch y useAppSelector
-│   ├── index.ts                    # crearStore(), RootState, AppDispatch
+│   ├── index.ts                    # crearStore() combinando producto, catalogo, carrito y sesion
 │   └── slices/
-│       ├── catalogoSlice.ts        # Slice catalogo (idle | loading | succeeded | failed) + thunk paginado
-│       └── productoSlice.ts        # Slice de producto + thunk cargarProductos
+│       ├── carritoSlice.ts         # Gestión de ítems (+ / −), tope de stock, cálculo en centavos y confirmarCompraCarrito
+│       ├── sesionSlice.ts          # Sesión JWT autenticada en sessionStorage
+│       ├── catalogoSlice.ts        # Carga paginada con cancelación de peticiones obsoletas
+│       └── productoSlice.ts        # Slice base de productos
 └── types/
-    ├── cssModules.d.ts             # Declaración tipada para *.module.css
-    └── dominio.ts                  # Tipos estrictos del dominio en español
+    ├── cssModules.d.ts
+    ├── dominio.ts
+    └── viteEnv.d.ts
 ```
 
-## Convenciones clave en `/web`
-
-- **Límite RSC / Cliente:**
-  - Los componentes bajo `src/server/` no importan hooks de React, Redux ni componentes interactivos de MUI; obtienen datos mediante `src/services/` y delegan la renderización interactiva a `src/client/`.
-  - `ProveedoresCliente.tsx` encapsula `Provider` de Redux Toolkit y `ThemeProvider` + `CssBaseline` de MUI bajo `'use client'`.
-- **Servicios HTTP compatibles:**
-  - `src/services/httpCliente.ts` utiliza `fetch` nativo (disponible tanto en navegador como en Node `>= 22` para RSC) sin dependencias externas y sin referencias al global `process`, manteniendo compatibilidad con `lib: ["DOM", "DOM.Iterable", "ES2022"]`.
-  - Respeta `exactOptionalPropertyTypes: true` y `noUncheckedIndexedAccess: true`.
-- **Estado global:**
-  - `productoSlice.ts` expone el *thunk* `cargarProductos` (`createAsyncThunk`) conectado a `productoService.ts` y propaga `AbortSignal` para cancelar peticiones si el componente se desmonta.
-
-## Scripts
+## Comandos
 
 ```bash
-npm run dev        # Levanta servidor Vite interactivo en http://localhost:5173
-npm run typecheck  # tsc --noEmit (código app + suites de pruebas)
-npm run lint       # eslint src (ESLint 9 + typescript-eslint)
-npm test           # Ejecuta Vitest + React Testing Library y suite node --test
+npm run dev        # Servidor Vite en http://127.0.0.1:5173 (proxy /api -> http://127.0.0.1:4000)
+npm run build      # Compilación de producción hacia web/dist/
+npm run typecheck  # Verificación estricta TypeScript (app + tests)
+npm run lint       # ESLint 9 sin errores ni uso de any
+npm test           # Vitest (React Testing Library) + node:test
 ```

@@ -218,13 +218,27 @@ paths:
                   type: string
       responses:
         '200':
-          description: Autenticación exitosa
+          description: Autenticación exitosa con perfil público y token JWT HS256
         '401':
           description: Credenciales inválidas
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Límite de intentos de autenticación excedido
+
+  /autenticacion/perfil:
+    get:
+      summary: Obtener perfil del usuario autenticado
+      tags: [Autenticación]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Datos públicos del usuario en sesión
+        '401':
+          description: Token ausente, inválido o expirado
 
   /cooperativas:
     get:
@@ -397,6 +411,66 @@ paths:
                     $ref: '#/components/schemas/ProductoDetalle'
         '404':
           description: Producto no encontrado
+    patch:
+      summary: Ajustar stock (+1, -1, 0) o editar datos de un producto propio (anti-IDOR)
+      tags: [Productos]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre:
+                  type: string
+                descripcion:
+                  type: string
+                precioUnitario:
+                  type: number
+                stock:
+                  type: integer
+                  minimum: 0
+                ajusteStock:
+                  type: integer
+                unidad:
+                  type: string
+      responses:
+        '200':
+          description: Producto actualizado
+        '403':
+          description: El producto pertenece a otra cooperativa
+        '404':
+          description: Producto no encontrado
+        '409':
+          description: El ajuste dejaría el stock en negativo
+    delete:
+      summary: Baja lógica (activo = false) de un producto de la cooperativa autenticada
+      tags: [Productos]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Producto desactivado del catálogo público
+        '403':
+          description: El producto pertenece a otra cooperativa
+        '404':
+          description: Producto no encontrado
 
   /pedidos:
     get:
@@ -508,6 +582,22 @@ paths:
           description: Cooperativa inactiva/inexistente o producto no encontrado
         '409':
           description: Stock insuficiente
+        '429':
+          description: Demasiadas operaciones de compra en poco tiempo
+
+  /pedidos/resumen-ventas:
+    get:
+      summary: Obtener métricas acumuladas, ventas por producto y evolución mensual de la cooperativa
+      tags: [Pedidos]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Resumen de ventas calculado excluyendo pedidos cancelados
+        '401':
+          description: No autenticado
+        '403':
+          description: Requiere rol cooperativa o administrador
 
   /pedidos/{id}:
     get:

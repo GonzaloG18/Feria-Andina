@@ -67,11 +67,21 @@ Accept: application/json
 ### 3. Notas de paginación exacta y seguridad SQL
 
 - **Tamaño fijo de página y detección exacta de siguiente página:** El servicio solicita `LIMIT 21` (`porPagina + 1`), devuelve como máximo las primeras `20` filas y establece `haySiguiente = filas.length > 20`, evitando habilitar el botón **Siguiente** cuando una cooperativa tiene exactamente `20` productos.
-- **Consulta parametrizada:**
+- **Consulta parametrizada MySQL (`mysql2/promise`):**
   ```sql
   SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id AS "cooperativaId"
   FROM productos
-  WHERE cooperativa_id = $1
-  ORDER BY id ASC
-  LIMIT $2 OFFSET $3
+  WHERE cooperativa_id = ? AND activo = TRUE
+  ORDER BY nombre ASC, id ASC
+  LIMIT ? OFFSET ?
   ```
+
+---
+
+## Endpoints ABM para Cooperativas (`POST`, `PATCH`, `DELETE /productos`)
+
+Todos los endpoints de modificación requieren `Authorization: Bearer <token_jwt>` con rol `cooperativa` (o `administrador`) y verifican propiedad estricta (`producto.cooperativaId === req.usuario.cooperativaId`, respondiendo `403 Forbidden` ante intentos sobre otra cooperativa):
+
+1. **`POST /productos`**: publica un nuevo producto activo (`nombre`, `precioUnitario`, `stock`, `unidad`, `descripcion`).
+2. **`PATCH /productos/:id`**: actualiza stock bajo bloqueo `SELECT ... FOR UPDATE`, aceptando `ajusteStock` relativo (`+1` / `-1`, rechazando con `409 Conflict` si el resultado sería `< 0`) o `stock` absoluto (`0` para marcar `Sin stock`).
+3. **`DELETE /productos/:id`**: ejecuta baja lógica (`activo = FALSE`, `stock = 0`) para retirar el producto del catálogo público sin romper el historial de `items_pedido` ni las métricas del Panel de ventas.

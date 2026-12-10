@@ -1,8 +1,8 @@
 # Feria Andina · Instrucciones para agentes de IA
 
 ## Stack
-- **Front (`/web`):** React + TypeScript + Redux Toolkit + MUI.
-- **Back (`/api`):** Node.js + Express + PostgreSQL.
+- **Front (`/web`):** React + TypeScript + Redux Toolkit + MUI + CSS Modules (identidad visual Andino Terracota y Pizarra).
+- **Back (`/api`):** Node.js + Express + MySQL (`mysql2/promise`, con respaldo SQL local persistente automático en `api/data/` si el puerto `3306` no está activo en desarrollo).
 
 ## Comandos
 - Instalar dependencias (solo con autorización explícita del usuario): `npm install`
@@ -36,14 +36,15 @@
   - Verificar tokens/sesiones y aplicar autorización explícita por rol y pertenencia a `cooperativa` en cada ruta protegida.
   - Centralizar el manejo de errores para no exponer *stack traces*, consultas SQL ni detalles internos en producción.
 - **Base de datos y superficie de ataque:**
-  - Usar siempre consultas parametrizadas con `pg` (prohibida la concatenación de strings en SQL para prevenir SQL injection).
-  - Prohibido usar `SELECT *`; proyectar explícitamente las columnas requeridas por el contrato verificando su correspondencia con el esquema físico de PostgreSQL.
+  - Usar siempre consultas parametrizadas con `?` sobre `mysql2/promise` (prohibida la concatenación de strings en SQL para prevenir SQL injection).
+  - Prohibido usar `SELECT *`; proyectar explícitamente las columnas requeridas por el contrato verificando su correspondencia con el esquema físico de MySQL (`api/sql/schema.mysql.sql`).
   - Toda consulta paginada debe validar estrictamente límites inferiores (`pagina >= 1` entero positivo) antes de calcular `OFFSET`.
-  - Aplicar cabeceras de seguridad (`helmet`), configuración restrictiva de CORS y límites de peticiones en endpoints sensibles (login, registro).
+  - Aplicar cabeceras de seguridad (`helmet`), configuración restrictiva de CORS y límites de peticiones (`crearLimitadorTasa`) en endpoints sensibles (login, registro y confirmación de compras `POST /pedidos`).
+  - En compras (`POST /pedidos`), recalcular siempre precios unitarios y totales en centavos enteros en servidor desde la base de datos bajo bloqueo `SELECT ... FOR UPDATE`, ignorando cualquier precio o `compradorId` enviado desde el cliente.
 
 ## Verificaciones obligatorias sobre código generado (Checklist M3)
 - **Sin `any` ni casteos forzados:** Prohibido `any`, `as any` y dobles casteos (`as unknown as ...`) tanto en producción como en slices y tests (preferir `vi.spyOn` para mocks tipados).
-- **Sin `SELECT *` ni interpolación en SQL:** Usar exclusivamente consultas parametrizadas (`$1, $2, ...`) y listar solo las columnas requeridas por el contrato del endpoint, verificando que coincidan con el esquema físico de PostgreSQL (usando `AS` cuando difieran, ej. `precio_unitario AS precio`).
+- **Sin `SELECT *` ni interpolación en SQL:** Usar exclusivamente consultas parametrizadas (`?`) y listar solo las columnas requeridas por el contrato del endpoint, verificando que coincidan con el esquema físico de MySQL (usando `AS` cuando difieran, ej. `precio_unitario AS precio`).
 - **Paginación segura:** Validar siempre límites inferiores (`pagina >= 1` entero positivo) antes de calcular `OFFSET`, respondiendo `400 Bad Request` ante valores inválidos o no numéricos.
 - **Listas y efectos en React (`/web`):** Renderizar colecciones con `key` estable de dominio (`key={producto.id}`, nunca índice de array), consumir Redux únicamente mediante `useAppSelector` / `useAppDispatch` y abortar thunks en vuelo (`abort()`) al desmontar o cambiar parámetros en `useEffect`.
 - **Tests accesibles y verificables:** En React Testing Library consultar el DOM por rol o texto (`getByRole`, `getByText`) en lugar de `getByTestId` / `data-testid`, y cubrir casos borde explícitos (ej. `stock === 0` mostrando `Sin stock`).
