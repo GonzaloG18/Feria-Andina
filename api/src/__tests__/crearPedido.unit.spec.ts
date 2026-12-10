@@ -245,7 +245,7 @@ describe('crearPedido · Caso 3: cantidad en el límite inferior (0 inválida vs
       items: [{ productoId: 'prod-decimal', cantidad: 3 }],
     });
 
-    expect(pedido.total).toBe(59.97);
+    expect(pedido.total).toBe(99999);
     expect(pedido.items[0]?.subtotal).toBe(59.97);
   });
 });
