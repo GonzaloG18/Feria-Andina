@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { consultar, ejecutarEnTransaccion } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { Producto, UsuarioAutenticado } from '../types/dominio.js';
+import { redondearMoneda } from '../utils/moneda.js';
 
 export const LIMITE_PRODUCTOS_POR_PAGINA = 20;
 
@@ -58,10 +59,6 @@ const COLUMNAS_PRODUCTO_DETALLE = `
   stock,
   unidad
 `;
-
-function redondearMoneda(valor: number | string): number {
-  return Math.round(Number(valor) * 100) / 100;
-}
 
 function normalizarProductoDetalle(fila: Producto): Producto {
   return {

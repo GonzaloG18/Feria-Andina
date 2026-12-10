@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { consultar, ejecutarEnTransaccion } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { EstadoPedido, Pedido, UsuarioAutenticado } from '../types/dominio.js';
+import {
+  aCentavos,
+  desdeCentavos,
+  multiplicarMontoPorCantidad,
+  redondearMoneda,
+} from '../utils/moneda.js';
 
 export const MAXIMO_ITEMS_POR_PEDIDO = 50;
 export const MAXIMO_UNIDADES_POR_ITEM = 1_000;
@@ -116,14 +122,6 @@ const COLUMNAS_PEDIDO = `
   actualizado_en AS "actualizadoEn"
 `;
 
-function aCentavos(monto: number | string): number {
-  return Math.round(Number(monto) * 100);
-}
-
-function desdeCentavos(centavos: number): number {
-  return centavos / 100;
-}
-
 function normalizarCabeceraPedido(
   fila: Pedido & { nombreComprador?: string; nombreCooperativa?: string },
 ): Pedido & { nombreComprador?: string; nombreCooperativa?: string } {
@@ -132,7 +130,7 @@ function normalizarCabeceraPedido(
     compradorId: fila.compradorId,
     cooperativaId: fila.cooperativaId,
     estado: fila.estado,
-    total: desdeCentavos(aCentavos(fila.total)),
+    total: redondearMoneda(fila.total),
     creadoEn: fila.creadoEn instanceof Date ? fila.creadoEn : new Date(String(fila.creadoEn)),
     ...(fila.actualizadoEn !== undefined
       ? {
@@ -151,7 +149,7 @@ function normalizarCabeceraPedido(
  * Calcula `precioUnitario * cantidad` operando en centavos enteros para evitar errores IEEE-754.
  */
 export function calcularSubtotalMonetario(precioUnitario: number, cantidad: number): number {
-  return desdeCentavos(aCentavos(precioUnitario) * cantidad);
+  return multiplicarMontoPorCantidad(precioUnitario, cantidad);
 }
 
 /**
