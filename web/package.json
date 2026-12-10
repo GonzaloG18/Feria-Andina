@@ -1,6 +1,6 @@
 {
   "name": "feria-andina-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "engines": {
     "node": ">=22.0.0"
@@ -11,7 +11,8 @@
     "preview:ssr": "tsc -p tsconfig.test.json && node dist/server/servidorVistaPrevia.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.vitest.json --noEmit",
     "lint": "eslint src",
-    "test": "vitest run && tsc -p tsconfig.test.json && node --test \"dist/__tests__/*.test.js\""
+    "test": "vitest run && tsc -p tsconfig.test.json && node --test \"dist/__tests__/*.test.js\"",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@emotion/react": "^11.13.3",

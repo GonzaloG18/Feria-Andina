@@ -1,6 +1,6 @@
 {
   "name": "feria-andina-api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,11 +8,14 @@
   },
   "scripts": {
     "build": "tsc",
+    "prestart": "npm run build",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run && npm run build && node --test \"dist/__tests__/*.test.js\"",
-    "test:coverage": "npm run build && node --test --experimental-test-coverage \"dist/__tests__/*.test.js\""
+    "test:coverage": "npm run build && node --test --experimental-test-coverage \"dist/__tests__/*.test.js\"",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "db:reset": "npm run build && node dist/scripts/resetDb.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

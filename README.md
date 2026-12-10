@@ -38,23 +38,33 @@ Plataforma web de comercio justo regional para la gestión de catálogo cooperat
 git clone https://github.com/GonzaloG18/Feria-Andina.git
 cd Feria-Andina
 
+# 1. Instalar, verificar y levantar el Backend (/api en http://127.0.0.1:4000)
 cd api
 npm ci
+npm run check
+npm start
 
-cd ../web
+# 2. En otra terminal, instalar, verificar y levantar el Frontend (/web en http://localhost:5173)
+cd web
 npm ci
+npm run check
+npm run dev
 ```
 
-### Configuración de MySQL y variables de entorno (`/api`)
+### Configuración de MySQL y variables de entorno (`.env.example`)
 
+- Plantillas de variables documentadas en `api/.env.example` y `web/.env.example` (los archivos `.env` reales están excluidos en `.gitignore`).
 - Esquema MySQL 8.0 listo para importar o inspeccionar en `api/sql/schema.mysql.sql`.
-- Al iniciar `npm start` en `/api`, `asegurarEsquemaYDatosIniciales()` crea automáticamente las tablas si no existen y carga la semilla inicial de cooperativas, usuarios, catálogo y pedidos históricos si la base está vacía.
-- Variables soportadas en `/api` (sin commitear archivos `.env`):
+- Al iniciar `npm start` (o ejecutar `npm run db:reset`) en `/api`, `asegurarEsquemaYDatosIniciales()` crea automáticamente las tablas si no existen y carga la semilla inicial de cooperativas, usuarios, catálogo y pedidos históricos si la base está vacía.
+- Variables soportadas en `/api` (`api/.env.example`):
   - `MYSQL_URL` o `DATABASE_URL` (`mysql://usuario:clave@host:3306/feria_andina`), o bien `MYSQL_HOST` / `DB_HOST`, `MYSQL_PORT` / `DB_PORT`, `MYSQL_USER` / `DB_USER`, `MYSQL_PASSWORD` / `DB_PASSWORD`, `MYSQL_DATABASE` / `DB_NAME`.
   - `JWT_SECRET`: clave secreta para firma JWT HS256 (obligatoria cuando `NODE_ENV=production`).
   - `PORT`: puerto HTTP de Express (por defecto `4000`).
-  - `CORS_ORIGIN`: origen permitido para CORS.
+  - `CORS_ORIGIN`: origen permitido para CORS (ej. `http://localhost:5173`).
   - `NODE_ENV`: entorno de ejecución (`development`, `test` o `production`).
+- Variables opcionales en `/web` (`web/.env.example`):
+  - `VITE_API_URL`: ruta o URL base de la API (por defecto `/api`).
+  - `VITE_COOPERATIVA_ID`: UUID de la cooperativa seleccionada inicialmente.
 
 ---
 
@@ -69,6 +79,9 @@ npm ci
 | `npm run typecheck` | Verifica tipos estrictos (`tsc --noEmit`). |
 | `npm run lint` | Ejecuta ESLint 9 sobre `api/src/`. |
 | `npm test` | Ejecuta Vitest + Supertest (integración SQL real) y `node:test`. |
+| `npm run test:coverage` | Genera el reporte nativo V8 de cobertura de líneas, ramas y funciones. |
+| `npm run check` | Corre en secuencia `typecheck`, `lint` y `test` antes de abrir un PR. |
+| `npm run db:reset` | Reinicia la base de desarrollo al esquema y semilla oficial (bloqueado en `production`). |
 
 ### Frontend (`/web`)
 
@@ -80,3 +93,28 @@ npm ci
 | `npm run typecheck` | Verifica tipado estricto de aplicación y tests. |
 | `npm run lint` | Ejecuta ESLint 9 sobre `web/src/`. |
 | `npm test` | Ejecuta React Testing Library (Vitest/jsdom) y pruebas de store/servicios (`node:test`). |
+| `npm run check` | Corre en secuencia `typecheck`, `lint`, `test` y `build` de producción. |
+
+---
+
+## 5. Estructura del proyecto
+
+```text
+Feria-Andina/
+├── .agents/
+│   ├── commands/              # Comandos personalizados de IA (/describir-pr)
+│   └── skills/                # Skills reutilizables (nuevo-endpoint, debug-error, refactor-seguro, describir-pr)
+├── .github/
+│   └── workflows/ci.yml       # Pipeline de CI con permisos mínimos (contents: read)
+├── api/                       # Backend REST en Node.js + Express + MySQL (mysql2)
+│   ├── sql/schema.mysql.sql   # DDL físico MySQL 8.0+ (InnoDB, utf8mb4)
+│   ├── src/                   # config/, routes/, validators/, middlewares/, controllers/, services/, scripts/, __tests__/
+│   └── .env.example           # Plantilla segura de variables de entorno del backend
+├── web/                       # Frontend en React 18 + TypeScript + Redux Toolkit + MUI / CSS Modules
+│   ├── src/                   # server/ (RSC), client/ ('use client'), services/, store/, types/, __tests__/
+│   └── .env.example           # Plantilla segura de variables de entorno del frontend
+├── docs/                      # OpenAPI 3.0 (openapi.yaml), especificaciones técnicas y bitácoras (M2, M3, M4, M5)
+├── AGENTS.md                  # Reglas de arquitectura, seguridad y checklist de calidad
+├── CHANGELOG.md               # Historial de versiones (Keep a Changelog + SemVer)
+└── README.md                  # Guía principal verificada en instalación limpia
+```

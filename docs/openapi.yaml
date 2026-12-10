@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: Feria Andina · API REST
-  version: 1.0.0
+  version: 0.2.0
   description: >
-    API REST para la gestión de cooperativas regionales andinas, catálogo de productos
-    y pedidos transaccionales con control de stock y autorización por rol.
+    API REST sobre Express y MySQL para la gestión de cooperativas regionales andinas,
+    catálogo paginado, carrito de compras transaccional seguro, ABM de inventario y panel de ventas.
 servers:
   - url: http://localhost:4000
     description: Servidor local de desarrollo
@@ -196,8 +196,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Intento no autorizado de auto-asignar rol cooperativa o administrador (OWASP A01:2025)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: El correo ya está registrado
+        '429':
+          description: Límite de intentos de registro excedido
+
+  /autenticacion/cuentas-demo:
+    get:
+      summary: Listar perfiles públicos de prueba rápida (deshabilitado en producción)
+      tags: [Autenticación]
+      responses:
+        '200':
+          description: Lista de cuentas de demostración sin credenciales sensibles
+
+  /autenticacion/login-demo:
+    post:
+      summary: Autenticar cuenta de prueba rápida en entornos de desarrollo
+      tags: [Autenticación]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo]
+              properties:
+                correo:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Sesión iniciada con verificación bcrypt en servidor
+        '403':
+          description: Deshabilitado cuando NODE_ENV es production
+        '404':
+          description: Cuenta demo no reconocida
 
   /autenticacion/login:
     post:
@@ -352,7 +391,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
     post:
-      summary: Crear un producto en el catálogo de una cooperativa
+      summary: Crear un producto en el catálogo de la cooperativa autenticada (cooperativaId tomado del JWT)
       tags: [Productos]
       security:
         - BearerAuth: []
@@ -362,11 +401,8 @@ paths:
           application/json:
             schema:
               type: object
-              required: [cooperativaId, nombre, precioUnitario, stock, unidad]
+              required: [nombre, precioUnitario, stock]
               properties:
-                cooperativaId:
-                  type: string
-                  format: uuid
                 nombre:
                   type: string
                 descripcion:
@@ -378,6 +414,7 @@ paths:
                   minimum: 0
                 unidad:
                   type: string
+                  default: unidad
       responses:
         '201':
           description: Producto creado
@@ -488,16 +525,6 @@ paths:
           schema:
             type: string
             format: uuid
-        - name: desde
-          in: query
-          schema:
-            type: string
-            format: date-time
-        - name: hasta
-          in: query
-          schema:
-            type: string
-            format: date-time
         - name: pagina
           in: query
           schema:
