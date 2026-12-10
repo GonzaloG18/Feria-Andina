@@ -11,7 +11,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "vitest run && npm run build && node --test \"dist/__tests__/*.test.js\""
+    "test": "vitest run && npm run build && node --test \"dist/__tests__/*.test.js\"",
+    "test:coverage": "npm run build && node --test --experimental-test-coverage \"dist/__tests__/*.test.js\""
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

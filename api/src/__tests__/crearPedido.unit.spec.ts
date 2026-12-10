@@ -249,3 +249,62 @@ describe('crearPedido · Caso 3: cantidad en el límite inferior (0 inválida vs
     expect(pedido.items[0]?.subtotal).toBe(59.97);
   });
 });
+
+describe('crearPedido · Caso 4: datos inválidos (negativos, decimales y duplicados en el mismo pedido)', () => {
+  it('rechaza con 400 cantidades negativas (-3) o decimales (1.5) sin abrir transacción', async () => {
+    sembrarProducto('prod-1', 10);
+
+    for (const cantidadInvalida of [-3, 1.5, Number.NaN]) {
+      await expect(
+        crearPedido({
+          compradorId: COMPRADOR_ID,
+          cooperativaId: COOPERATIVA_ID,
+          items: [{ productoId: 'prod-1', cantidad: cantidadInvalida }],
+        }),
+      ).rejects.toMatchObject({ codigoEstado: 400 });
+    }
+
+    expect(ejecutarEnTransaccionMock).not.toHaveBeenCalled();
+    expect(stockDe('prod-1')).toBe(10);
+  });
+
+  it('rechaza con 400 ítems duplicados del mismo productoId (incluso con espacios) para impedir evadir el tope de stock', async () => {
+    sembrarProducto('prod-1', 5);
+
+    await expect(
+      crearPedido({
+        compradorId: COMPRADOR_ID,
+        cooperativaId: COOPERATIVA_ID,
+        items: [
+          { productoId: 'prod-1', cantidad: 3 },
+          { productoId: '  prod-1  ', cantidad: 3 },
+        ],
+      }),
+    ).rejects.toMatchObject({ codigoEstado: 400 });
+
+    expect(ejecutarEnTransaccionMock).not.toHaveBeenCalled();
+    expect(stockDe('prod-1')).toBe(5);
+  });
+});
+
+describe('crearPedido · Caso 5: concurrencia y prevención de deadlocks en SELECT ... FOR UPDATE', () => {
+  it('bloquea productos en orden alfabético determinista por productoId aunque lleguen desordenados', async () => {
+    sembrarProducto('prod-z', 8, 1000);
+    sembrarProducto('prod-a', 8, 2000);
+
+    await crearPedido({
+      compradorId: COMPRADOR_ID,
+      cooperativaId: COOPERATIVA_ID,
+      items: [
+        { productoId: 'prod-z', cantidad: 1 },
+        { productoId: 'prod-a', cantidad: 2 },
+      ],
+    });
+
+    const bloqueosForUpdate = consultas
+      .filter((c) => c.textoSql.includes('FOR UPDATE'))
+      .map((c) => c.parametros[0]);
+
+    expect(bloqueosForUpdate).toEqual(['prod-a', 'prod-z']);
+  });
+});
