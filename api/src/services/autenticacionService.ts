@@ -60,7 +60,10 @@ export async function registrarUsuario(entrada: EntradaRegistroUsuario): Promise
   if (!nombreLimpio || nombreLimpio.length > 150) {
     throw new ErrorAplicacion('El nombre es obligatorio.', 400);
   }
-  if (entrada.rol === 'cooperativa' && !entrada.cooperativaId) {
+  const cooperativaIdEfectiva =
+    entrada.rol === 'cooperativa' && entrada.cooperativaId ? entrada.cooperativaId.trim() : null;
+
+  if (entrada.rol === 'cooperativa' && !cooperativaIdEfectiva) {
     throw new ErrorAplicacion('Un usuario de cooperativa requiere cooperativaId.', 400);
   }
 
@@ -72,10 +75,10 @@ export async function registrarUsuario(entrada: EntradaRegistroUsuario): Promise
     throw new ErrorAplicacion('El correo ya se encuentra registrado.', 409);
   }
 
-  if (entrada.cooperativaId) {
+  if (cooperativaIdEfectiva) {
     const coop = await consultar<{ id: string; activa: boolean | number }>(
       'SELECT id, activa FROM cooperativas WHERE id = ?',
-      [entrada.cooperativaId.trim()],
+      [cooperativaIdEfectiva],
     );
     if (!coop.rows[0] || !coop.rows[0].activa) {
       throw new ErrorAplicacion('La cooperativa seleccionada no existe o no está activa.', 404);
@@ -99,7 +102,7 @@ export async function registrarUsuario(entrada: EntradaRegistroUsuario): Promise
       correo,
       nombreLimpio,
       entrada.rol,
-      entrada.cooperativaId ? entrada.cooperativaId.trim() : null,
+      cooperativaIdEfectiva,
       hashContrasena,
     ],
   );

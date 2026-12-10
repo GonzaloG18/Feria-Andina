@@ -33,7 +33,8 @@
   - Nunca almacenar, registrar en logs ni devolver contraseñas en texto plano o hashes de contraseña en las respuestas de la API.
 - **Middlewares y procesos de autenticación:**
   - Validar y sanitizar entradas en middlewares/esquemas antes de ejecutar lógica de negocio.
-  - Verificar tokens/sesiones y aplicar autorización explícita por rol y pertenencia a `cooperativa` en cada ruta protegida.
+  - Verificar tokens/sesiones con firma criptográfica (`HMAC-SHA256` + `timingSafeEqual` + `exp`) y aplicar autorización explícita por rol y pertenencia a `cooperativa` en cada ruta protegida.
+  - **Prevención de escalación de privilegios (OWASP A01:2025 Broken Access Control):** en endpoints públicos de auto-registro (`POST /autenticacion/registro`), permitir únicamente el alta de cuentas con rol `comprador` (`cooperativaId: null`) y rechazar con `403 Forbidden` cualquier intento anónimo de asignarse `cooperativa` o `administrador`.
   - Centralizar el manejo de errores para no exponer *stack traces*, consultas SQL ni detalles internos en producción.
 - **Base de datos y superficie de ataque:**
   - Usar siempre consultas parametrizadas con `?` sobre `mysql2/promise` (prohibida la concatenación de strings en SQL para prevenir SQL injection).

@@ -19,7 +19,7 @@ export interface PantallaAccesoProps {
 
 type ModoFormulario = 'login' | 'registro';
 
-export function PantallaAcceso({ cooperativas, urlBaseApi }: PantallaAccesoProps) {
+export function PantallaAcceso({ urlBaseApi }: PantallaAccesoProps) {
   const dispatch = useAppDispatch();
   const { estado, error } = useAppSelector((state) => state.sesion);
 
@@ -28,10 +28,6 @@ export function PantallaAcceso({ cooperativas, urlBaseApi }: PantallaAccesoProps
   const [correo, setCorreo] = useState<string>('');
   const [contrasena, setContrasena] = useState<string>('');
   const [nombre, setNombre] = useState<string>('');
-  const [rolRegistro, setRolRegistro] = useState<'comprador' | 'cooperativa'>('comprador');
-  const [cooperativaRegistroId, setCooperativaRegistroId] = useState<string>(
-    cooperativas[0]?.id ?? '',
-  );
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -47,12 +43,6 @@ export function PantallaAcceso({ cooperativas, urlBaseApi }: PantallaAccesoProps
       controlador.abort();
     };
   }, [urlBaseApi]);
-
-  useEffect(() => {
-    if (!cooperativaRegistroId && cooperativas[0]) {
-      setCooperativaRegistroId(cooperativas[0].id);
-    }
-  }, [cooperativaRegistroId, cooperativas]);
 
   const cooperativasDemo = cuentasDemo.filter((c) => c.rol === 'cooperativa');
   const compradoresDemo = cuentasDemo.filter((c) => c.rol === 'comprador');
@@ -86,8 +76,8 @@ export function PantallaAcceso({ cooperativas, urlBaseApi }: PantallaAccesoProps
           correo,
           nombre,
           contrasena,
-          rol: rolRegistro,
-          cooperativaId: rolRegistro === 'cooperativa' ? cooperativaRegistroId || null : null,
+          rol: 'comprador',
+          cooperativaId: null,
         },
         ...(urlBaseApi ? { urlBaseApi } : {}),
       }),
@@ -233,68 +223,23 @@ export function PantallaAcceso({ cooperativas, urlBaseApi }: PantallaAccesoProps
 
         <form className={estilos['formulario'] ?? 'formulario'} onSubmit={manejarEnvioManual}>
           {modoFormulario === 'registro' ? (
-            <>
-              <div className={estilos['grupoCampo'] ?? 'grupoCampo'}>
-                <label
-                  htmlFor="acceso-rol"
-                  className={estilos['etiquetaCampo'] ?? 'etiquetaCampo'}
-                >
-                  Rol en la plataforma
-                </label>
-                <select
-                  id="acceso-rol"
-                  className={estilos['entradaTexto'] ?? 'entradaTexto'}
-                  value={rolRegistro}
-                  onChange={(e) =>
-                    setRolRegistro(e.target.value === 'cooperativa' ? 'cooperativa' : 'comprador')
-                  }
-                >
-                  <option value="comprador">Comprador</option>
-                  <option value="cooperativa">Cooperativa</option>
-                </select>
-              </div>
-
-              {rolRegistro === 'cooperativa' ? (
-                <div className={estilos['grupoCampo'] ?? 'grupoCampo'}>
-                  <label
-                    htmlFor="acceso-cooperativa"
-                    className={estilos['etiquetaCampo'] ?? 'etiquetaCampo'}
-                  >
-                    Cooperativa asociada
-                  </label>
-                  <select
-                    id="acceso-cooperativa"
-                    className={estilos['entradaTexto'] ?? 'entradaTexto'}
-                    value={cooperativaRegistroId}
-                    onChange={(e) => setCooperativaRegistroId(e.target.value)}
-                  >
-                    {cooperativas.map((coop) => (
-                      <option key={coop.id} value={coop.id}>
-                        {coop.nombre} ({coop.region})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
-              <div className={estilos['grupoCampo'] ?? 'grupoCampo'}>
-                <label
-                  htmlFor="acceso-nombre"
-                  className={estilos['etiquetaCampo'] ?? 'etiquetaCampo'}
-                >
-                  Nombre completo
-                </label>
-                <input
-                  id="acceso-nombre"
-                  type="text"
-                  required
-                  className={estilos['entradaTexto'] ?? 'entradaTexto'}
-                  placeholder="Ej: Mariana Vilte"
-                  value={nombre}
-                  onChange={(e) => setNombre(e.target.value)}
-                />
-              </div>
-            </>
+            <div className={estilos['grupoCampo'] ?? 'grupoCampo'}>
+              <label
+                htmlFor="acceso-nombre"
+                className={estilos['etiquetaCampo'] ?? 'etiquetaCampo'}
+              >
+                Nombre completo (cuenta de comprador)
+              </label>
+              <input
+                id="acceso-nombre"
+                type="text"
+                required
+                className={estilos['entradaTexto'] ?? 'entradaTexto'}
+                placeholder="Ej: Mariana Vilte"
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+              />
+            </div>
           ) : null}
 
           <div className={estilos['grupoCampo'] ?? 'grupoCampo'}>

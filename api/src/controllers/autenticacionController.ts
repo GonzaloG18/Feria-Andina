@@ -11,12 +11,24 @@ import {
   registrarUsuario,
 } from '../services/autenticacionService.js';
 import type { RolUsuario } from '../types/dominio.js';
+import { verificarTokenAcceso } from '../utils/seguridad.js';
 import { leerCuerpoObjeto } from '../validators/comunValidator.js';
 
-function esRolRegistroPermitido(
-  valor: unknown,
-): valor is Extract<RolUsuario, 'comprador' | 'cooperativa'> {
-  return valor === 'comprador' || valor === 'cooperativa';
+function esRolValidoRegistro(valor: unknown): valor is RolUsuario {
+  return valor === 'comprador' || valor === 'cooperativa' || valor === 'administrador';
+}
+
+function esSolicitudDeAdministrador(req: Request): boolean {
+  const encabezado = req.headers.authorization;
+  if (!encabezado || !encabezado.startsWith('Bearer ')) {
+    return false;
+  }
+  const token = encabezado.slice('Bearer '.length).trim();
+  if (!token) {
+    return false;
+  }
+  const usuario = verificarTokenAcceso(token);
+  return usuario?.rol === 'administrador';
 }
 
 export async function registrarUsuarioHandler(
@@ -26,15 +38,33 @@ export async function registrarUsuarioHandler(
 ): Promise<void> {
   try {
     const cuerpo = leerCuerpoObjeto(req.body);
+    const rolSolicitadoRaw = cuerpo['rol'];
+
+    if (rolSolicitadoRaw !== undefined && !esRolValidoRegistro(rolSolicitadoRaw)) {
+      throw new ErrorAplicacion('Rol de usuario inválido.', 400);
+    }
+
+    const rolFinal: RolUsuario = rolSolicitadoRaw ?? 'comprador';
+    if (rolFinal !== 'comprador' && !esSolicitudDeAdministrador(req)) {
+      throw new ErrorAplicacion(
+        'Solo un administrador autenticado puede registrar cuentas de cooperativa o administración.',
+        403,
+      );
+    }
+
+    const cooperativaIdNormalizada =
+      rolFinal === 'cooperativa' &&
+      typeof cuerpo['cooperativaId'] === 'string' &&
+      cuerpo['cooperativaId'].trim()
+        ? cuerpo['cooperativaId'].trim()
+        : null;
+
     const usuario = await registrarUsuario({
       correo: typeof cuerpo['correo'] === 'string' ? cuerpo['correo'] : '',
       nombre: typeof cuerpo['nombre'] === 'string' ? cuerpo['nombre'] : '',
       contrasena: typeof cuerpo['contrasena'] === 'string' ? cuerpo['contrasena'] : '',
-      rol: esRolRegistroPermitido(cuerpo['rol']) ? cuerpo['rol'] : 'comprador',
-      cooperativaId:
-        typeof cuerpo['cooperativaId'] === 'string' && cuerpo['cooperativaId'].trim()
-          ? cuerpo['cooperativaId'].trim()
-          : null,
+      rol: rolFinal,
+      cooperativaId: cooperativaIdNormalizada,
     });
 
     res.status(201).json({ usuario });
