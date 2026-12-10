@@ -418,13 +418,19 @@ export async function obtenerPedidoPorId(
   };
 }
 
+interface SolicitudPedidoValidada {
+  readonly cooperativaId: string;
+  readonly itemsNormalizados: readonly ItemSolicitudPedido[];
+  readonly itemsOrdenadosParaBloqueo: readonly ItemSolicitudPedido[];
+}
+
 /**
- * Crea un pedido de forma atómica validando cooperativa, unicidad/límites de ítems, precio de servidor
- * y bloqueo de stock con orden determinista (`SELECT ... FOR UPDATE`).
+ * Valida precondiciones de dominio (cooperativa no vacía, límites de cantidad, ausencia de duplicados)
+ * y devuelve los ítems normalizados junto a su orden determinista para `SELECT ... FOR UPDATE`.
  */
-export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDetallado> {
-  const cooperativaIdLimpio = entrada.cooperativaId.trim();
-  if (!cooperativaIdLimpio) {
+function prepararSolicitudPedidoValidada(entrada: EntradaCrearPedido): SolicitudPedidoValidada {
+  const cooperativaId = entrada.cooperativaId.trim();
+  if (!cooperativaId) {
     throw new ErrorAplicacion('La cooperativa es obligatoria.', 400);
   }
   if (entrada.items.length === 0) {
@@ -438,10 +444,12 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
   }
 
   const productosVistos = new Set<string>();
+  const itemsNormalizados: ItemSolicitudPedido[] = [];
+
   for (const item of entrada.items) {
-    const idNormalizado = item.productoId.trim();
+    const productoId = item.productoId.trim();
     if (
-      !idNormalizado ||
+      !productoId ||
       !Number.isInteger(item.cantidad) ||
       item.cantidad <= 0 ||
       item.cantidad > MAXIMO_UNIDADES_POR_ITEM
@@ -451,21 +459,36 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
         400,
       );
     }
-    if (productosVistos.has(idNormalizado)) {
+    if (productosVistos.has(productoId)) {
       throw new ErrorAplicacion('No se permiten productos duplicados en el mismo pedido.', 400);
     }
-    productosVistos.add(idNormalizado);
+    productosVistos.add(productoId);
+    itemsNormalizados.push({ productoId, cantidad: item.cantidad });
   }
 
-  // Orden determinista por productoId para evitar interbloqueos (deadlocks) con SELECT ... FOR UPDATE.
-  const itemsOrdenados = [...entrada.items].sort((a, b) =>
-    a.productoId.trim().localeCompare(b.productoId.trim()),
+  const itemsOrdenadosParaBloqueo = [...itemsNormalizados].sort((a, b) =>
+    a.productoId.localeCompare(b.productoId),
   );
+
+  return {
+    cooperativaId,
+    itemsNormalizados,
+    itemsOrdenadosParaBloqueo,
+  };
+}
+
+/**
+ * Crea un pedido de forma atómica validando cooperativa, unicidad/límites de ítems, precio de servidor
+ * y bloqueo de stock con orden determinista (`SELECT ... FOR UPDATE`).
+ */
+export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDetallado> {
+  const { cooperativaId, itemsNormalizados, itemsOrdenadosParaBloqueo } =
+    prepararSolicitudPedidoValidada(entrada);
 
   return ejecutarEnTransaccion<PedidoDetallado>(async (cliente) => {
     const consultaCoop = await cliente.query<{ id: string; activa: boolean | number }>(
       'SELECT id, activa FROM cooperativas WHERE id = ?',
-      [cooperativaIdLimpio],
+      [cooperativaId],
     );
     const cooperativa = consultaCoop.rows[0];
     if (!cooperativa || !cooperativa.activa) {
@@ -478,8 +501,8 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
       { precioUnitario: number; nombre?: string; unidad?: string }
     >();
 
-    for (const item of itemsOrdenados) {
-      const productoId = item.productoId.trim();
+    for (const item of itemsOrdenadosParaBloqueo) {
+      const productoId = item.productoId;
       const consultaProducto = await cliente.query<ProductoBloqueado>(
         `SELECT id, nombre, unidad, cooperativa_id AS "cooperativaId",
                 precio_unitario AS "precioUnitario", stock, activo
@@ -541,8 +564,8 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
     const pedidoCreado = normalizarCabeceraPedido(filaPedidoCreado);
 
     const itemsCreados: ItemPedidoDetalle[] = [];
-    for (const item of entrada.items) {
-      const productoId = item.productoId.trim();
+    for (const item of itemsNormalizados) {
+      const productoId = item.productoId;
       const info = infoPorProducto.get(productoId);
       if (!info) {
         throw new ErrorAplicacion('Error interno al calcular precio de ítem.', 500);
