@@ -2,14 +2,24 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
+import {
+  agregarProductoAlCarrito,
+  disminuirCantidadCarrito,
+  incrementarCantidadCarrito,
+  sincronizarCatalogoConCarrito,
+} from '../store/slices/carritoSlice';
 import { obtenerCatalogoProductos } from '../store/slices/catalogoSlice';
+import type { ProductoCatalogo } from '../types/dominio';
 import estilos from './Catalogo.module.css';
 import { TarjetaProducto } from './TarjetaProducto';
 
 export interface CatalogoProps {
   readonly cooperativaId: string;
+  readonly cooperativaNombre?: string;
   readonly paginaInicial?: number;
   readonly urlBaseApi?: string;
+  readonly habilitarCarrito?: boolean;
+  readonly marcaRecarga?: number;
 }
 
 interface PeticionAbortable {
@@ -22,13 +32,18 @@ interface PeticionAbortable {
  */
 export function Catalogo({
   cooperativaId,
+  cooperativaNombre,
   paginaInicial = 1,
   urlBaseApi,
+  habilitarCarrito = false,
+  marcaRecarga = 0,
 }: CatalogoProps) {
   const dispatch = useAppDispatch();
   const { productos, paginaActual, haySiguiente, estado, error } = useAppSelector(
     (state) => state.catalogo,
   );
+  const itemsCarrito = useAppSelector((state) => state.carrito.items);
+  const cooperativaCarrito = useAppSelector((state) => state.carrito.cooperativaId);
   const peticionActivaRef = useRef<PeticionAbortable | null>(null);
 
   const solicitarPagina = useCallback(
@@ -55,13 +70,36 @@ export function Catalogo({
         peticionActivaRef.current = null;
       }
     };
-  }, [paginaInicial, solicitarPagina]);
+  }, [paginaInicial, solicitarPagina, marcaRecarga]);
+
+  useEffect(() => {
+    if (estado === 'succeeded' && cooperativaCarrito === cooperativaId) {
+      dispatch(sincronizarCatalogoConCarrito(productos));
+    }
+  }, [cooperativaCarrito, cooperativaId, dispatch, estado, productos]);
 
   const irAPagina = (nuevaPagina: number): void => {
     if (nuevaPagina < 1) {
       return;
     }
     solicitarPagina(nuevaPagina);
+  };
+
+  const manejarAgregar = (producto: ProductoCatalogo): void => {
+    dispatch(
+      agregarProductoAlCarrito({
+        producto,
+        ...(cooperativaNombre ? { cooperativaNombre } : {}),
+      }),
+    );
+  };
+
+  const manejarIncrementar = (productoId: string): void => {
+    dispatch(incrementarCantidadCarrito(productoId));
+  };
+
+  const manejarDisminuir = (productoId: string): void => {
+    dispatch(disminuirCantidadCarrito(productoId));
   };
 
   if (estado === 'loading' || estado === 'idle') {
@@ -122,11 +160,29 @@ export function Catalogo({
     );
   }
 
+  const cantidadesPorProducto = new Map<string, number>();
+  if (cooperativaCarrito === cooperativaId) {
+    for (const item of itemsCarrito) {
+      cantidadesPorProducto.set(item.productoId, item.cantidad);
+    }
+  }
+
   return (
     <section className={estilos['contenedor'] ?? 'contenedor'} aria-label="Catálogo de productos">
       <div className={estilos['grilla'] ?? 'grilla'}>
         {productos.map((producto) => (
-          <TarjetaProducto key={producto.id} producto={producto} />
+          <TarjetaProducto
+            key={producto.id}
+            producto={producto}
+            cantidadEnCarrito={cantidadesPorProducto.get(producto.id) ?? 0}
+            {...(habilitarCarrito
+              ? {
+                  onAgregarAlCarrito: manejarAgregar,
+                  onIncrementarEnCarrito: manejarIncrementar,
+                  onDisminuirEnCarrito: manejarDisminuir,
+                }
+              : {})}
+          />
         ))}
       </div>
 

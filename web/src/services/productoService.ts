@@ -9,6 +9,23 @@ interface RespuestaProducto {
   readonly producto: Producto;
 }
 
+export interface SolicitudCrearProducto {
+  readonly nombre: string;
+  readonly precioUnitario: number;
+  readonly stock: number;
+  readonly descripcion?: string;
+  readonly unidad?: string;
+}
+
+export interface SolicitudActualizarProducto {
+  readonly nombre?: string;
+  readonly precioUnitario?: number;
+  readonly stock?: number;
+  readonly ajusteStock?: number;
+  readonly descripcion?: string;
+  readonly unidad?: string;
+}
+
 const URL_BASE_DEFECTO = '/api';
 
 /**
@@ -57,4 +74,57 @@ export async function obtenerProducto(
     opciones,
   );
   return respuesta.producto;
+}
+
+/**
+ * Publica un nuevo producto en la cooperativa autenticada (`POST /productos`).
+ */
+export async function publicarProductoCooperativa(
+  solicitud: SolicitudCrearProducto,
+  tokenBearer: string,
+  urlBase: string = URL_BASE_DEFECTO,
+): Promise<Producto> {
+  const respuesta = await solicitarJson<RespuestaProducto>(`${urlBase}/productos`, {
+    metodo: 'POST',
+    cuerpo: solicitud,
+    tokenBearer,
+  });
+  return respuesta.producto;
+}
+
+/**
+ * Ajusta el stock o actualiza un producto de la cooperativa autenticada (`PATCH /productos/:id`).
+ */
+export async function actualizarProductoCooperativa(
+  productoId: string,
+  cambios: SolicitudActualizarProducto,
+  tokenBearer: string,
+  urlBase: string = URL_BASE_DEFECTO,
+): Promise<Producto> {
+  const respuesta = await solicitarJson<RespuestaProducto>(
+    `${urlBase}/productos/${encodeURIComponent(productoId)}`,
+    {
+      metodo: 'PATCH',
+      cuerpo: cambios,
+      tokenBearer,
+    },
+  );
+  return respuesta.producto;
+}
+
+/**
+ * Desactiva lógicamente un producto de la cooperativa autenticada (`DELETE /productos/:id`).
+ */
+export async function eliminarProductoCooperativa(
+  productoId: string,
+  tokenBearer: string,
+  urlBase: string = URL_BASE_DEFECTO,
+): Promise<void> {
+  await solicitarJson<{ eliminado: boolean; id: string }>(
+    `${urlBase}/productos/${encodeURIComponent(productoId)}`,
+    {
+      metodo: 'DELETE',
+      tokenBearer,
+    },
+  );
 }

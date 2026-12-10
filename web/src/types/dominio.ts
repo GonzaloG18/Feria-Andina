@@ -9,6 +9,23 @@ export interface Cooperativa {
   readonly activa: boolean;
 }
 
+export interface UsuarioPublico {
+  readonly id: string;
+  readonly correo: string;
+  readonly nombre: string;
+  readonly rol: RolUsuario;
+  readonly cooperativaId: string | null;
+}
+
+export interface CuentaDemoPublica {
+  readonly correo: string;
+  readonly nombre: string;
+  readonly rol: Extract<RolUsuario, 'comprador' | 'cooperativa'>;
+  readonly cooperativaId: string | null;
+  readonly cooperativaNombre: string | null;
+  readonly region: string | null;
+}
+
 export interface Producto {
   readonly id: string;
   readonly cooperativaId: string;
@@ -43,18 +60,57 @@ export interface RespuestaCatalogoPaginado {
   readonly paginacion: PaginacionCatalogo;
 }
 
-export interface ItemPedido {
+export interface ItemCarrito {
   readonly productoId: string;
+  readonly nombre: string;
+  readonly precioUnitario: number;
+  readonly cantidad: number;
+  readonly stockDisponible: number;
+}
+
+export interface ItemPedido {
+  readonly id?: string;
+  readonly productoId: string;
+  readonly nombreProducto?: string;
+  readonly unidad?: string;
   readonly cantidad: number;
   readonly precioUnitario: number;
+  readonly subtotal?: number;
 }
 
 export interface Pedido {
   readonly id: string;
   readonly compradorId: string;
   readonly cooperativaId: string;
+  readonly nombreComprador?: string;
+  readonly nombreCooperativa?: string;
   readonly estado: EstadoPedido;
   readonly items: readonly ItemPedido[];
   readonly total: number;
   readonly creadoEn: string;
+}
+
+export interface VentaPorProducto {
+  readonly productoId: string;
+  readonly nombre: string;
+  readonly unidades: number;
+  readonly total: number;
+}
+
+export interface VentaPorMes {
+  readonly mes: string;
+  readonly pedidos: number;
+  readonly total: number;
+}
+
+export interface ResumenVentasCooperativa {
+  readonly cooperativa: {
+    readonly id: string;
+    readonly nombre: string;
+    readonly region: string;
+  };
+  readonly totalVendidoAcumulado: number;
+  readonly pedidosContabilizados: number;
+  readonly ventasPorProducto: readonly VentaPorProducto[];
+  readonly ventasPorMes: readonly VentaPorMes[];
 }

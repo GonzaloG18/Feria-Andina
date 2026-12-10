@@ -10,15 +10,22 @@ const temaFeriaAndina = createTheme({
   palette: {
     mode: 'light',
     primary: {
-      main: '#2e5a36',
+      main: '#9a3412',
+      dark: '#7c2d12',
+      light: '#c2410c',
     },
     secondary: {
-      main: '#b85c38',
+      main: '#1e293b',
+      dark: '#0f172a',
+      light: '#334155',
     },
     background: {
-      default: '#f8f6f1',
+      default: '#faf6f0',
       paper: '#ffffff',
     },
+  },
+  typography: {
+    fontFamily: '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif',
   },
 });
 

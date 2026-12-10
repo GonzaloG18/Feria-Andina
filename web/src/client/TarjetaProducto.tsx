@@ -5,6 +5,10 @@ import estilos from './TarjetaProducto.module.css';
 
 export interface TarjetaProductoProps {
   readonly producto: ProductoCatalogo;
+  readonly cantidadEnCarrito?: number;
+  readonly onAgregarAlCarrito?: (producto: ProductoCatalogo) => void;
+  readonly onIncrementarEnCarrito?: (productoId: string) => void;
+  readonly onDisminuirEnCarrito?: (productoId: string) => void;
 }
 
 const formateadorNumeroArs = new Intl.NumberFormat('es-AR', {
@@ -20,26 +24,88 @@ export function formatearPrecioPesosArgentinos(precio: number): string {
 }
 
 /**
- * Tarjeta presentacional tipada para mostrar un producto del catálogo de una cooperativa.
+ * Tarjeta presentacional tipada para mostrar un producto del catálogo de una cooperativa
+ * y permitir su gestión directa en el carrito de compras.
  */
-export function TarjetaProducto({ producto }: TarjetaProductoProps) {
+export function TarjetaProducto({
+  producto,
+  cantidadEnCarrito = 0,
+  onAgregarAlCarrito,
+  onIncrementarEnCarrito,
+  onDisminuirEnCarrito,
+}: TarjetaProductoProps) {
   const agotado = producto.stock === 0;
   const claseEtiqueta = agotado
     ? (estilos['etiquetaSinStock'] ?? 'etiquetaSinStock')
     : (estilos['etiquetaStock'] ?? 'etiquetaStock');
 
+  const mostrarAccionesCompra = Boolean(onAgregarAlCarrito);
+
   return (
     <article className={estilos['tarjeta'] ?? 'tarjeta'}>
+      <div className={estilos['franjaSuperior'] ?? 'franjaSuperior'}>
+        <span className={estilos['selloOrigen'] ?? 'selloOrigen'}>Origen Regional</span>
+        {agotado ? (
+          <span className={estilos['selloAgotado'] ?? 'selloAgotado'}>Agotado</span>
+        ) : null}
+      </div>
+
       <div className={estilos['encabezado'] ?? 'encabezado'}>
         <h3 className={estilos['nombre'] ?? 'nombre'}>{producto.nombre}</h3>
         <span className={claseEtiqueta}>
           {agotado ? 'Sin stock' : `Stock disponible: ${producto.stock}`}
         </span>
       </div>
+
       <div className={estilos['pie'] ?? 'pie'}>
-        <p className={estilos['precio'] ?? 'precio'}>
-          {formatearPrecioPesosArgentinos(producto.precio)}
-        </p>
+        <div className={estilos['filaPrecioStock'] ?? 'filaPrecioStock'}>
+          <p className={estilos['precio'] ?? 'precio'}>
+            {formatearPrecioPesosArgentinos(producto.precio)}
+          </p>
+        </div>
+
+        {mostrarAccionesCompra ? (
+          agotado ? (
+            <button
+              type="button"
+              disabled
+              className={estilos['botonAgregar'] ?? 'botonAgregar'}
+            >
+              No disponible
+            </button>
+          ) : cantidadEnCarrito > 0 && onIncrementarEnCarrito && onDisminuirEnCarrito ? (
+            <div className={estilos['controlEnCarrito'] ?? 'controlEnCarrito'}>
+              <button
+                type="button"
+                className={estilos['botonPaso'] ?? 'botonPaso'}
+                aria-label={`Quitar una unidad de ${producto.nombre}`}
+                onClick={() => onDisminuirEnCarrito(producto.id)}
+              >
+                −
+              </button>
+              <span className={estilos['cantidadActiva'] ?? 'cantidadActiva'}>
+                {cantidadEnCarrito} en carrito
+              </span>
+              <button
+                type="button"
+                className={estilos['botonPaso'] ?? 'botonPaso'}
+                aria-label={`Agregar una unidad más de ${producto.nombre}`}
+                disabled={cantidadEnCarrito >= producto.stock}
+                onClick={() => onIncrementarEnCarrito(producto.id)}
+              >
+                +
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={estilos['botonAgregar'] ?? 'botonAgregar'}
+              onClick={() => onAgregarAlCarrito?.(producto)}
+            >
+              Agregar al carrito
+            </button>
+          )
+        ) : null}
       </div>
     </article>
   );
