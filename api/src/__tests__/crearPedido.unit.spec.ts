@@ -1,32 +1,34 @@
-import type { QueryResult, QueryResultRow } from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ResultadoConsulta } from '../config/db.js';
 
 vi.mock('../config/db.js', () => ({
   consultar: vi.fn(),
   ejecutarEnTransaccion: vi.fn(),
-  poolDb: { end: vi.fn() },
+  cerrarBaseDatos: vi.fn(),
+  obtenerModoMotorActual: vi.fn(() => 'mysql'),
+  poolDb: { end: vi.fn(), query: vi.fn() },
 }));
 
 import { ejecutarEnTransaccion, type ClienteTransaccion } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import { crearPedido } from '../services/pedidoService.js';
 
-/**
- * Tests unitarios de la regla de negocio `crearPedido` (validación de stock al crear un pedido).
- * Cubre exactamente los casos borde validados:
- *   1. Compra exacta de todo el stock remanente (stock === cantidad).
- *   2. Compra sobre producto agotado (stock === 0) y stock + 1 (stock < cantidad).
- *   3. Cantidad en el límite inferior: 0 (inválida) vs 1 (mínimo válido).
- *
- * La base de datos se reemplaza por un doble en memoria que emula `ejecutarEnTransaccion`
- * (incluido el ROLLBACK ante errores) para aislar la lógica de negocio.
- */
-
 interface ProductoEnMemoria {
   readonly id: string;
+  readonly nombre: string;
+  readonly unidad: string;
   readonly cooperativaId: string;
   readonly precioUnitario: number;
   stock: number;
+}
+
+interface PedidoInsertadoEnMemoria {
+  readonly id: string;
+  readonly compradorId: string;
+  readonly cooperativaId: string;
+  readonly estado: string;
+  readonly total: number;
+  readonly creadoEn: Date;
 }
 
 interface ConsultaRegistrada {
@@ -40,28 +42,21 @@ const COMPRADOR_ID = 'comprador-1';
 const ejecutarEnTransaccionMock = vi.mocked(ejecutarEnTransaccion);
 
 let productos: Map<string, ProductoEnMemoria>;
+let pedidosEnMemoria: Map<string, PedidoInsertadoEnMemoria>;
 let consultas: ConsultaRegistrada[];
 
-function crearResultado<T extends QueryResultRow>(filas: readonly QueryResultRow[]): QueryResult<T> {
+function crearResultado<T extends object>(filas: readonly object[]): ResultadoConsulta<T> {
   return {
-    command: 'SELECT',
     rowCount: filas.length,
-    oid: 0,
-    fields: [],
-    // Única aserción: el doble devuelve filas genéricas que la capa de servicio tipa con <T>.
     rows: [...filas] as T[],
   };
 }
 
-/**
- * Doble de prueba del cliente transaccional: responde según la sentencia SQL recibida
- * y mantiene el stock en memoria.
- */
 const clienteFalso: ClienteTransaccion = {
-  async query<T extends QueryResultRow = QueryResultRow>(
+  async query<T extends object = Record<string, unknown>>(
     textoSql: string,
     parametros: readonly unknown[] = [],
-  ): Promise<QueryResult<T>> {
+  ): Promise<ResultadoConsulta<T>> {
     consultas.push({ textoSql, parametros });
 
     if (textoSql.includes('FROM cooperativas')) {
@@ -75,7 +70,7 @@ const clienteFalso: ClienteTransaccion = {
       return crearResultado<T>(producto ? [{ ...producto }] : []);
     }
 
-    if (textoSql.startsWith('UPDATE productos SET stock = stock - $1')) {
+    if (textoSql.startsWith('UPDATE productos SET stock = stock - ?')) {
       const cantidad = Number(parametros[0]);
       const producto = productos.get(String(parametros[1]));
       if (producto) {
@@ -85,20 +80,25 @@ const clienteFalso: ClienteTransaccion = {
     }
 
     if (textoSql.includes('INSERT INTO pedidos')) {
-      return crearResultado<T>([
-        {
-          id: 'pedido-1',
-          compradorId: parametros[0],
-          cooperativaId: parametros[1],
-          estado: 'pendiente',
-          total: parametros[2],
-          creadoEn: new Date('2026-12-04T12:00:00.000Z'),
-        },
-      ]);
+      const idPedido = String(parametros[0]);
+      pedidosEnMemoria.set(idPedido, {
+        id: idPedido,
+        compradorId: String(parametros[1]),
+        cooperativaId: String(parametros[2]),
+        estado: 'pendiente',
+        total: Number(parametros[3]),
+        creadoEn: new Date('2026-12-04T12:00:00.000Z'),
+      });
+      return crearResultado<T>([]);
+    }
+
+    if (textoSql.includes('FROM pedidos') && textoSql.includes('WHERE id = ?')) {
+      const ped = pedidosEnMemoria.get(String(parametros[0]));
+      return crearResultado<T>(ped ? [ped] : []);
     }
 
     if (textoSql.includes('INSERT INTO items_pedido')) {
-      return crearResultado<T>([{ id: `item-${String(parametros[1])}` }]);
+      return crearResultado<T>([]);
     }
 
     throw new Error(`Consulta no contemplada por el doble de prueba: ${textoSql}`);
@@ -106,7 +106,14 @@ const clienteFalso: ClienteTransaccion = {
 };
 
 function sembrarProducto(id: string, stock: number, precioUnitario = 3200): void {
-  productos.set(id, { id, cooperativaId: COOPERATIVA_ID, precioUnitario, stock });
+  productos.set(id, {
+    id,
+    nombre: `Producto ${id}`,
+    unidad: 'kg',
+    cooperativaId: COOPERATIVA_ID,
+    precioUnitario,
+    stock,
+  });
 }
 
 function stockDe(id: string): number | undefined {
@@ -119,10 +126,10 @@ function seInsertoPedido(): boolean {
 
 beforeEach(() => {
   productos = new Map();
+  pedidosEnMemoria = new Map();
   consultas = [];
   ejecutarEnTransaccionMock.mockReset();
 
-  // Emula BEGIN / COMMIT / ROLLBACK: si la operación falla, restaura el stock previo.
   ejecutarEnTransaccionMock.mockImplementation(async (operacion) => {
     const copiaStock = new Map([...productos].map(([id, producto]) => [id, producto.stock]));
     try {
@@ -160,7 +167,7 @@ describe('crearPedido · Caso 1: compra exacta del stock remanente (stock === ca
     });
     expect(stockDe('prod-1')).toBe(0);
     expect(consultas).toContainEqual({
-      textoSql: 'UPDATE productos SET stock = stock - $1 WHERE id = $2',
+      textoSql: 'UPDATE productos SET stock = stock - ? WHERE id = ?',
       parametros: [5, 'prod-1'],
     });
   });

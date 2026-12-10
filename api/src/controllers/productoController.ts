@@ -2,16 +2,18 @@ import type { NextFunction, Request, Response } from 'express';
 import type { RequestAutenticado } from '../middlewares/autenticacion.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import {
+  actualizarProductoCooperativa,
   crearProducto,
+  eliminarProductoCooperativa,
   listarProductosPorCooperativa,
   obtenerProductoPorId,
+  type EntradaActualizarProducto,
 } from '../services/productoService.js';
 import { leerCuerpoObjeto, leerParametroObligatorio } from '../validators/comunValidator.js';
 import { parsearQueryCatalogoProductos } from '../validators/productoValidator.js';
 
 /**
  * Controlador HTTP para `GET /productos?cooperativaId=<id>&pagina=<n>`.
- * Extrae parámetros ya validados, delega la consulta paginada al servicio y responde 200 OK.
  */
 export async function listarProductosHandler(
   req: Request,
@@ -62,17 +64,92 @@ export async function crearProductoHandler(
       throw new ErrorAplicacion('Cooperativa no autorizada.', 403);
     }
 
+    const precioRecibido =
+      typeof cuerpo['precioUnitario'] === 'number'
+        ? cuerpo['precioUnitario']
+        : typeof cuerpo['precio'] === 'number'
+          ? cuerpo['precio']
+          : Number.NaN;
+
+    const unidadRecibida =
+      typeof cuerpo['unidad'] === 'string' && cuerpo['unidad'].trim()
+        ? cuerpo['unidad'].trim()
+        : 'unidad';
+
     const producto = await crearProducto({
       cooperativaId,
       nombre: typeof cuerpo['nombre'] === 'string' ? cuerpo['nombre'] : '',
       descripcion: typeof cuerpo['descripcion'] === 'string' ? cuerpo['descripcion'] : '',
-      precioUnitario:
-        typeof cuerpo['precioUnitario'] === 'number' ? cuerpo['precioUnitario'] : Number.NaN,
+      precioUnitario: precioRecibido,
       stock: typeof cuerpo['stock'] === 'number' ? cuerpo['stock'] : Number.NaN,
-      unidad: typeof cuerpo['unidad'] === 'string' ? cuerpo['unidad'] : '',
+      unidad: unidadRecibida,
     });
 
     res.status(201).json({ producto });
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+/**
+ * Controlador HTTP para `PATCH /productos/:id` (ajuste de stock o edición por la cooperativa dueña).
+ */
+export async function actualizarProductoHandler(
+  req: RequestAutenticado,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.usuario) {
+      throw new ErrorAplicacion('No autorizado.', 401);
+    }
+
+    const productoId = leerParametroObligatorio(
+      req.params['id'],
+      'El identificador del producto es obligatorio.',
+    );
+    const cuerpo = leerCuerpoObjeto(req.body);
+
+    const cambios: EntradaActualizarProducto = {
+      ...(typeof cuerpo['nombre'] === 'string' ? { nombre: cuerpo['nombre'] } : {}),
+      ...(typeof cuerpo['descripcion'] === 'string' ? { descripcion: cuerpo['descripcion'] } : {}),
+      ...(typeof cuerpo['precioUnitario'] === 'number'
+        ? { precioUnitario: cuerpo['precioUnitario'] }
+        : typeof cuerpo['precio'] === 'number'
+          ? { precioUnitario: cuerpo['precio'] }
+          : {}),
+      ...(typeof cuerpo['stock'] === 'number' ? { stock: cuerpo['stock'] } : {}),
+      ...(typeof cuerpo['ajusteStock'] === 'number' ? { ajusteStock: cuerpo['ajusteStock'] } : {}),
+      ...(typeof cuerpo['unidad'] === 'string' ? { unidad: cuerpo['unidad'] } : {}),
+    };
+
+    const producto = await actualizarProductoCooperativa(productoId, req.usuario, cambios);
+    res.json({ producto });
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+/**
+ * Controlador HTTP para `DELETE /productos/:id` (baja lógica por la cooperativa dueña).
+ */
+export async function eliminarProductoHandler(
+  req: RequestAutenticado,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.usuario) {
+      throw new ErrorAplicacion('No autorizado.', 401);
+    }
+
+    const productoId = leerParametroObligatorio(
+      req.params['id'],
+      'El identificador del producto es obligatorio.',
+    );
+
+    await eliminarProductoCooperativa(productoId, req.usuario);
+    res.status(200).json({ eliminado: true, id: productoId });
   } catch (error: unknown) {
     next(error);
   }

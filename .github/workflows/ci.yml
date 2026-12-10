@@ -34,7 +34,7 @@ jobs:
       - name: Ejecutar linter (ESLint)
         run: npm run lint
 
-      - name: Ejecutar tests (Vitest + Supertest/PGlite + node:test)
+      - name: Ejecutar tests (Vitest + Supertest SQL + node:test)
         run: npm test
 
   web:

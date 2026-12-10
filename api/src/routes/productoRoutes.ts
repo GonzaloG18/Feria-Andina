@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import {
+  actualizarProductoHandler,
   crearProductoHandler,
+  eliminarProductoHandler,
   listarProductosHandler,
   obtenerProductoPorIdHandler,
 } from '../controllers/productoController.js';
@@ -21,4 +23,18 @@ productoRouter.post(
   requerirRol('cooperativa', 'administrador'),
   requerirCooperativa,
   crearProductoHandler,
+);
+productoRouter.patch(
+  '/:id',
+  requerirAutenticacion,
+  requerirRol('cooperativa', 'administrador'),
+  requerirCooperativa,
+  actualizarProductoHandler,
+);
+productoRouter.delete(
+  '/:id',
+  requerirAutenticacion,
+  requerirRol('cooperativa', 'administrador'),
+  requerirCooperativa,
+  eliminarProductoHandler,
 );

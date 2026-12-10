@@ -1,6 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { consultar, ejecutarEnTransaccion } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { EstadoPedido, Pedido, UsuarioAutenticado } from '../types/dominio.js';
+
+export const MAXIMO_ITEMS_POR_PEDIDO = 50;
+export const MAXIMO_UNIDADES_POR_ITEM = 1_000;
 
 export interface ItemSolicitudPedido {
   readonly productoId: string;
@@ -24,6 +28,8 @@ export interface ItemPedidoDetalle {
 }
 
 export interface PedidoDetallado extends Pedido {
+  readonly nombreComprador?: string;
+  readonly nombreCooperativa?: string;
   readonly actualizadoEn?: Date;
   readonly items: readonly ItemPedidoDetalle[];
 }
@@ -36,7 +42,7 @@ export interface FiltrosListadoPedidos {
 }
 
 export interface ResultadoListadoPedidos {
-  readonly pedidos: readonly Pedido[];
+  readonly pedidos: readonly PedidoDetallado[];
   readonly paginacion: {
     readonly pagina: number;
     readonly limite: number;
@@ -45,11 +51,43 @@ export interface ResultadoListadoPedidos {
   };
 }
 
+export interface VentaPorProducto {
+  readonly productoId: string;
+  readonly nombre: string;
+  readonly unidades: number;
+  readonly total: number;
+}
+
+export interface VentaPorMes {
+  readonly mes: string;
+  readonly pedidos: number;
+  readonly total: number;
+}
+
+export interface ResumenVentasCooperativa {
+  readonly cooperativa: {
+    readonly id: string;
+    readonly nombre: string;
+    readonly region: string;
+  };
+  readonly totalVendidoAcumulado: number;
+  readonly pedidosContabilizados: number;
+  readonly ventasPorProducto: readonly VentaPorProducto[];
+  readonly ventasPorMes: readonly VentaPorMes[];
+}
+
 interface ProductoBloqueado {
   readonly id: string;
+  readonly nombre?: string;
+  readonly unidad?: string;
   readonly cooperativaId: string;
-  readonly precioUnitario: number;
-  readonly stock: number;
+  readonly precioUnitario: number | string;
+  readonly stock: number | string;
+  readonly activo?: boolean | number;
+}
+
+interface FilaItemConPedido extends ItemPedidoDetalle {
+  readonly pedidoId: string;
 }
 
 const ESTADOS_VALIDOS: ReadonlySet<EstadoPedido> = new Set<EstadoPedido>([
@@ -78,12 +116,35 @@ const COLUMNAS_PEDIDO = `
   actualizado_en AS "actualizadoEn"
 `;
 
-function aCentavos(monto: number): number {
-  return Math.round(monto * 100);
+function aCentavos(monto: number | string): number {
+  return Math.round(Number(monto) * 100);
 }
 
 function desdeCentavos(centavos: number): number {
   return centavos / 100;
+}
+
+function normalizarCabeceraPedido(
+  fila: Pedido & { nombreComprador?: string; nombreCooperativa?: string },
+): Pedido & { nombreComprador?: string; nombreCooperativa?: string } {
+  return {
+    id: fila.id,
+    compradorId: fila.compradorId,
+    cooperativaId: fila.cooperativaId,
+    estado: fila.estado,
+    total: desdeCentavos(aCentavos(fila.total)),
+    creadoEn: fila.creadoEn instanceof Date ? fila.creadoEn : new Date(String(fila.creadoEn)),
+    ...(fila.actualizadoEn !== undefined
+      ? {
+          actualizadoEn:
+            fila.actualizadoEn instanceof Date
+              ? fila.actualizadoEn
+              : new Date(String(fila.actualizadoEn)),
+        }
+      : {}),
+    ...(fila.nombreComprador ? { nombreComprador: fila.nombreComprador } : {}),
+    ...(fila.nombreCooperativa ? { nombreCooperativa: fila.nombreCooperativa } : {}),
+  };
 }
 
 /**
@@ -163,16 +224,65 @@ export async function listarPedidosPorComprador(compradorId: string): Promise<re
   const resultado = await consultar<Pedido>(
     `SELECT ${COLUMNAS_PEDIDO}
      FROM pedidos
-     WHERE comprador_id = $1
+     WHERE comprador_id = ?
      ORDER BY creado_en DESC`,
     [compradorId],
   );
 
-  return resultado.rows;
+  return resultado.rows.map((fila) => normalizarCabeceraPedido(fila));
+}
+
+async function cargarItemsPorPedidos(
+  pedidoIds: readonly string[],
+): Promise<ReadonlyMap<string, readonly ItemPedidoDetalle[]>> {
+  const mapa = new Map<string, ItemPedidoDetalle[]>();
+  if (pedidoIds.length === 0) {
+    return mapa;
+  }
+
+  const marcadores = pedidoIds.map(() => '?').join(', ');
+  const consultaItems = await consultar<FilaItemConPedido>(
+    `SELECT ip.id,
+            ip.pedido_id AS "pedidoId",
+            ip.producto_id AS "productoId",
+            p.nombre AS "nombreProducto",
+            p.unidad AS "unidad",
+            ip.cantidad,
+            ip.precio_unitario AS "precioUnitario",
+            (ip.cantidad * ip.precio_unitario) AS "subtotal"
+     FROM items_pedido ip
+     INNER JOIN productos p ON p.id = ip.producto_id
+     WHERE ip.pedido_id IN (${marcadores})
+     ORDER BY p.nombre ASC`,
+    pedidoIds,
+  );
+
+  for (const fila of consultaItems.rows) {
+    const precioUnitario = desdeCentavos(aCentavos(fila.precioUnitario));
+    const cantidad = Number(fila.cantidad);
+    const itemNormalizado: ItemPedidoDetalle = {
+      id: fila.id,
+      productoId: fila.productoId,
+      ...(fila.nombreProducto ? { nombreProducto: fila.nombreProducto } : {}),
+      ...(fila.unidad ? { unidad: fila.unidad } : {}),
+      cantidad,
+      precioUnitario,
+      subtotal: calcularSubtotalMonetario(precioUnitario, cantidad),
+    };
+
+    const lista = mapa.get(fila.pedidoId);
+    if (lista) {
+      lista.push(itemNormalizado);
+    } else {
+      mapa.set(fila.pedidoId, [itemNormalizado]);
+    }
+  }
+
+  return mapa;
 }
 
 /**
- * Lista pedidos aplicando alcance estricto por rol, filtros opcionales y paginación.
+ * Lista pedidos aplicando alcance estricto por rol, filtros opcionales, paginación y carga en lote de ítems (sin N+1).
  */
 export async function listarPedidos(
   usuario: UsuarioAutenticado,
@@ -193,50 +303,66 @@ export async function listarPedidos(
 
   if (usuario.rol === 'comprador') {
     parametros.push(usuario.id);
-    condiciones.push(`comprador_id = $${parametros.length}`);
+    condiciones.push('p.comprador_id = ?');
   } else if (usuario.rol === 'cooperativa') {
     if (!usuario.cooperativaId) {
       throw new ErrorAplicacion('El usuario no pertenece a una cooperativa autorizada.', 403);
     }
     parametros.push(usuario.cooperativaId);
-    condiciones.push(`cooperativa_id = $${parametros.length}`);
+    condiciones.push('p.cooperativa_id = ?');
   }
 
   if (filtros.cooperativaId && usuario.rol !== 'cooperativa') {
     parametros.push(filtros.cooperativaId.trim());
-    condiciones.push(`cooperativa_id = $${parametros.length}`);
+    condiciones.push('p.cooperativa_id = ?');
   }
 
   if (filtros.estado) {
     parametros.push(filtros.estado);
-    condiciones.push(`estado = $${parametros.length}`);
+    condiciones.push('p.estado = ?');
   }
 
   const clausulaWhere = condiciones.length > 0 ? `WHERE ${condiciones.join(' AND ')}` : '';
 
-  const conteoResultado = await consultar<{ total: string }>(
-    `SELECT COUNT(*)::text AS total FROM pedidos ${clausulaWhere}`,
+  const conteoResultado = await consultar<{ total: number | string }>(
+    `SELECT COUNT(*) AS total FROM pedidos p ${clausulaWhere}`,
     parametros,
   );
-  const totalRegistros = Number(conteoResultado.rows[0]?.total ?? '0');
+  const totalRegistros = Number(conteoResultado.rows[0]?.total ?? 0);
   const totalPaginas = Math.max(1, Math.ceil(totalRegistros / limite));
   const desplazamiento = (pagina - 1) * limite;
 
-  const parametrosPaginados = [...parametros, limite, desplazamiento];
-  const indiceLimite = parametros.length + 1;
-  const indiceOffset = parametros.length + 2;
-
-  const resultado = await consultar<Pedido>(
-    `SELECT ${COLUMNAS_PEDIDO}
-     FROM pedidos
+  const resultado = await consultar<
+    Pedido & { nombreComprador?: string; nombreCooperativa?: string }
+  >(
+    `SELECT p.id,
+            p.comprador_id AS "compradorId",
+            p.cooperativa_id AS "cooperativaId",
+            p.estado,
+            p.total,
+            p.creado_en AS "creadoEn",
+            p.actualizado_en AS "actualizadoEn",
+            u.nombre AS "nombreComprador",
+            c.nombre AS "nombreCooperativa"
+     FROM pedidos p
+     INNER JOIN usuarios u ON u.id = p.comprador_id
+     INNER JOIN cooperativas c ON c.id = p.cooperativa_id
      ${clausulaWhere}
-     ORDER BY creado_en DESC
-     LIMIT $${indiceLimite} OFFSET $${indiceOffset}`,
-    parametrosPaginados,
+     ORDER BY p.creado_en DESC, p.id DESC
+     LIMIT ? OFFSET ?`,
+    [...parametros, limite, desplazamiento],
   );
 
+  const cabeceras = resultado.rows.map((fila) => normalizarCabeceraPedido(fila));
+  const itemsPorPedido = await cargarItemsPorPedidos(cabeceras.map((p) => p.id));
+
+  const pedidosDetallados: PedidoDetallado[] = cabeceras.map((cabecera) => ({
+    ...cabecera,
+    items: itemsPorPedido.get(cabecera.id) ?? [],
+  }));
+
   return {
-    pedidos: resultado.rows,
+    pedidos: pedidosDetallados,
     paginacion: {
       pagina,
       limite,
@@ -257,59 +383,75 @@ export async function obtenerPedidoPorId(
     throw new ErrorAplicacion('El identificador del pedido es obligatorio.', 400);
   }
 
-  const consultaCabecera = await consultar<Pedido>(
-    `SELECT ${COLUMNAS_PEDIDO}
-     FROM pedidos
-     WHERE id = $1`,
+  const consultaCabecera = await consultar<
+    Pedido & { nombreComprador?: string; nombreCooperativa?: string }
+  >(
+    `SELECT p.id,
+            p.comprador_id AS "compradorId",
+            p.cooperativa_id AS "cooperativaId",
+            p.estado,
+            p.total,
+            p.creado_en AS "creadoEn",
+            p.actualizado_en AS "actualizadoEn",
+            u.nombre AS "nombreComprador",
+            c.nombre AS "nombreCooperativa"
+     FROM pedidos p
+     LEFT JOIN usuarios u ON u.id = p.comprador_id
+     LEFT JOIN cooperativas c ON c.id = p.cooperativa_id
+     WHERE p.id = ?`,
     [pedidoId.trim()],
   );
 
-  const pedido = consultaCabecera.rows[0];
-  if (!pedido) {
+  const filaPedido = consultaCabecera.rows[0];
+  if (!filaPedido) {
     throw new ErrorAplicacion('Pedido no encontrado.', 404);
   }
 
+  const pedido = normalizarCabeceraPedido(filaPedido);
   if (!puedeUsuarioVerPedido(pedido, usuario)) {
     throw new ErrorAplicacion('No tienes permiso para acceder a este pedido.', 403);
   }
 
-  const consultaItems = await consultar<ItemPedidoDetalle>(
-    `SELECT ip.id,
-            ip.producto_id AS "productoId",
-            p.nombre AS "nombreProducto",
-            p.unidad AS "unidad",
-            ip.cantidad,
-            ip.precio_unitario AS "precioUnitario",
-            (ip.cantidad * ip.precio_unitario) AS "subtotal"
-     FROM items_pedido ip
-     INNER JOIN productos p ON p.id = ip.producto_id
-     WHERE ip.pedido_id = $1
-     ORDER BY p.nombre ASC`,
-    [pedido.id],
-  );
+  const mapaItems = await cargarItemsPorPedidos([pedido.id]);
 
   return {
     ...pedido,
-    items: consultaItems.rows,
+    items: mapaItems.get(pedido.id) ?? [],
   };
 }
 
 /**
- * Crea un pedido de forma atómica validando cooperativa, unicidad de ítems y stock con orden determinista.
+ * Crea un pedido de forma atómica validando cooperativa, unicidad/límites de ítems, precio de servidor
+ * y bloqueo de stock con orden determinista (`SELECT ... FOR UPDATE`).
  */
 export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDetallado> {
-  if (!entrada.cooperativaId.trim()) {
+  const cooperativaIdLimpio = entrada.cooperativaId.trim();
+  if (!cooperativaIdLimpio) {
     throw new ErrorAplicacion('La cooperativa es obligatoria.', 400);
   }
   if (entrada.items.length === 0) {
     throw new ErrorAplicacion('El pedido debe incluir al menos un producto.', 400);
   }
+  if (entrada.items.length > MAXIMO_ITEMS_POR_PEDIDO) {
+    throw new ErrorAplicacion(
+      `El pedido no puede superar ${MAXIMO_ITEMS_POR_PEDIDO} productos distintos.`,
+      400,
+    );
+  }
 
   const productosVistos = new Set<string>();
   for (const item of entrada.items) {
     const idNormalizado = item.productoId.trim();
-    if (!idNormalizado || !Number.isInteger(item.cantidad) || item.cantidad <= 0) {
-      throw new ErrorAplicacion('Cada ítem debe tener productoId y cantidad entera positiva.', 400);
+    if (
+      !idNormalizado ||
+      !Number.isInteger(item.cantidad) ||
+      item.cantidad <= 0 ||
+      item.cantidad > MAXIMO_UNIDADES_POR_ITEM
+    ) {
+      throw new ErrorAplicacion(
+        `Cada ítem debe tener productoId válido y cantidad entera entre 1 y ${MAXIMO_UNIDADES_POR_ITEM}.`,
+        400,
+      );
     }
     if (productosVistos.has(idNormalizado)) {
       throw new ErrorAplicacion('No se permiten productos duplicados en el mismo pedido.', 400);
@@ -319,13 +461,13 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
 
   // Orden determinista por productoId para evitar interbloqueos (deadlocks) con SELECT ... FOR UPDATE.
   const itemsOrdenados = [...entrada.items].sort((a, b) =>
-    a.productoId.localeCompare(b.productoId),
+    a.productoId.trim().localeCompare(b.productoId.trim()),
   );
 
   return ejecutarEnTransaccion<PedidoDetallado>(async (cliente) => {
-    const consultaCoop = await cliente.query<{ id: string; activa: boolean }>(
-      'SELECT id, activa FROM cooperativas WHERE id = $1',
-      [entrada.cooperativaId.trim()],
+    const consultaCoop = await cliente.query<{ id: string; activa: boolean | number }>(
+      'SELECT id, activa FROM cooperativas WHERE id = ?',
+      [cooperativaIdLimpio],
     );
     const cooperativa = consultaCoop.rows[0];
     if (!cooperativa || !cooperativa.activa) {
@@ -333,21 +475,24 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
     }
 
     let totalEnCentavos = 0;
-    const preciosPorProducto = new Map<string, number>();
+    const infoPorProducto = new Map<
+      string,
+      { precioUnitario: number; nombre?: string; unidad?: string }
+    >();
 
     for (const item of itemsOrdenados) {
       const productoId = item.productoId.trim();
       const consultaProducto = await cliente.query<ProductoBloqueado>(
-        `SELECT id, cooperativa_id AS "cooperativaId",
-                precio_unitario AS "precioUnitario", stock
+        `SELECT id, nombre, unidad, cooperativa_id AS "cooperativaId",
+                precio_unitario AS "precioUnitario", stock, activo
          FROM productos
-         WHERE id = $1
+         WHERE id = ?
          FOR UPDATE`,
         [productoId],
       );
 
       const producto = consultaProducto.rows[0];
-      if (!producto) {
+      if (!producto || (producto.activo !== undefined && !producto.activo)) {
         throw new ErrorAplicacion(`Producto no encontrado: ${productoId}.`, 404);
       }
       if (producto.cooperativaId !== cooperativa.id) {
@@ -356,59 +501,70 @@ export async function crearPedido(entrada: EntradaCrearPedido): Promise<PedidoDe
           400,
         );
       }
-      if (producto.stock < item.cantidad) {
+      const stockDisponible = Number(producto.stock);
+      if (stockDisponible < item.cantidad) {
         throw new ErrorAplicacion(`Stock insuficiente para el producto ${producto.id}.`, 409);
       }
 
-      await cliente.query('UPDATE productos SET stock = stock - $1 WHERE id = $2', [
+      await cliente.query('UPDATE productos SET stock = stock - ? WHERE id = ?', [
         item.cantidad,
         producto.id,
       ]);
 
-      preciosPorProducto.set(producto.id, producto.precioUnitario);
-      totalEnCentavos += aCentavos(producto.precioUnitario) * item.cantidad;
+      const precioVerificadoServidor = desdeCentavos(aCentavos(producto.precioUnitario));
+      infoPorProducto.set(producto.id, {
+        precioUnitario: precioVerificadoServidor,
+        ...(producto.nombre ? { nombre: producto.nombre } : {}),
+        ...(producto.unidad ? { unidad: producto.unidad } : {}),
+      });
+      totalEnCentavos += aCentavos(precioVerificadoServidor) * item.cantidad;
     }
 
     const totalPedido = desdeCentavos(totalEnCentavos);
+    const nuevoPedidoId = randomUUID();
 
-    const consultaPedido = await cliente.query<Pedido>(
-      `INSERT INTO pedidos (comprador_id, cooperativa_id, estado, total)
-       VALUES ($1, $2, 'pendiente', $3)
-       RETURNING ${COLUMNAS_PEDIDO}`,
-      [entrada.compradorId, cooperativa.id, totalPedido],
+    await cliente.query(
+      `INSERT INTO pedidos (id, comprador_id, cooperativa_id, estado, total)
+       VALUES (?, ?, ?, 'pendiente', ?)`,
+      [nuevoPedidoId, entrada.compradorId, cooperativa.id, totalPedido],
     );
 
-    const pedidoCreado = consultaPedido.rows[0];
-    if (!pedidoCreado) {
+    const consultaPedido = await cliente.query<Pedido>(
+      `SELECT ${COLUMNAS_PEDIDO}
+       FROM pedidos
+       WHERE id = ?`,
+      [nuevoPedidoId],
+    );
+
+    const filaPedidoCreado = consultaPedido.rows[0];
+    if (!filaPedidoCreado) {
       throw new ErrorAplicacion('No se pudo crear el pedido.', 500);
     }
+    const pedidoCreado = normalizarCabeceraPedido(filaPedidoCreado);
 
     const itemsCreados: ItemPedidoDetalle[] = [];
     for (const item of entrada.items) {
       const productoId = item.productoId.trim();
-      const precioUnitario = preciosPorProducto.get(productoId);
-      if (precioUnitario === undefined) {
+      const info = infoPorProducto.get(productoId);
+      if (!info) {
         throw new ErrorAplicacion('Error interno al calcular precio de ítem.', 500);
       }
 
-      const insercionItem = await cliente.query<{ id: string }>(
-        `INSERT INTO items_pedido (pedido_id, producto_id, cantidad, precio_unitario)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id`,
-        [pedidoCreado.id, productoId, item.cantidad, precioUnitario],
+      const nuevoItemId = randomUUID();
+      await cliente.query(
+        `INSERT INTO items_pedido (id, pedido_id, producto_id, cantidad, precio_unitario)
+         VALUES (?, ?, ?, ?, ?)`,
+        [nuevoItemId, pedidoCreado.id, productoId, item.cantidad, info.precioUnitario],
       );
 
-      const filaItem = insercionItem.rows[0];
-      if (!filaItem) {
-        throw new ErrorAplicacion('No se pudo registrar el detalle del pedido.', 500);
-      }
-
       itemsCreados.push({
-        id: filaItem.id,
+        id: nuevoItemId,
         productoId,
+        ...(info.nombre ? { nombreProducto: info.nombre } : {}),
+        ...(info.unidad ? { unidad: info.unidad } : {}),
         cantidad: item.cantidad,
-        precioUnitario,
-        subtotal: calcularSubtotalMonetario(precioUnitario, item.cantidad),
+        precioUnitario: info.precioUnitario,
+        subtotal: calcularSubtotalMonetario(info.precioUnitario, item.cantidad),
       });
     }
 
@@ -427,7 +583,8 @@ export async function cambiarEstadoPedido(
   nuevoEstado: EstadoPedido,
   usuario: UsuarioAutenticado,
 ): Promise<Pedido> {
-  if (!pedidoId.trim()) {
+  const idLimpio = pedidoId.trim();
+  if (!idLimpio) {
     throw new ErrorAplicacion('El identificador del pedido es obligatorio.', 400);
   }
 
@@ -435,9 +592,9 @@ export async function cambiarEstadoPedido(
     const consultaActual = await cliente.query<Pedido>(
       `SELECT ${COLUMNAS_PEDIDO}
        FROM pedidos
-       WHERE id = $1
+       WHERE id = ?
        FOR UPDATE`,
-      [pedidoId.trim()],
+      [idLimpio],
     );
 
     const pedidoActual = consultaActual.rows[0];
@@ -460,26 +617,32 @@ export async function cambiarEstadoPedido(
       const consultaItems = await cliente.query<ItemSolicitudPedido>(
         `SELECT producto_id AS "productoId", cantidad
          FROM items_pedido
-         WHERE pedido_id = $1
+         WHERE pedido_id = ?
          ORDER BY producto_id ASC`,
         [pedidoActual.id],
       );
 
       for (const item of consultaItems.rows) {
-        await cliente.query('UPDATE productos SET stock = stock + $1 WHERE id = $2', [
-          item.cantidad,
+        await cliente.query('UPDATE productos SET stock = stock + ? WHERE id = ?', [
+          Number(item.cantidad),
           item.productoId,
         ]);
       }
     }
 
-    const actualizacion = await cliente.query<Pedido>(
+    await cliente.query(
       `UPDATE pedidos
-       SET estado = $1,
-           actualizado_en = NOW()
-       WHERE id = $2
-       RETURNING ${COLUMNAS_PEDIDO}`,
+       SET estado = ?,
+           actualizado_en = CURRENT_TIMESTAMP
+       WHERE id = ?`,
       [nuevoEstado, pedidoActual.id],
+    );
+
+    const actualizacion = await cliente.query<Pedido>(
+      `SELECT ${COLUMNAS_PEDIDO}
+       FROM pedidos
+       WHERE id = ?`,
+      [pedidoActual.id],
     );
 
     const pedidoActualizado = actualizacion.rows[0];
@@ -487,6 +650,113 @@ export async function cambiarEstadoPedido(
       throw new ErrorAplicacion('No se pudo actualizar el estado del pedido.', 500);
     }
 
-    return pedidoActualizado;
+    return normalizarCabeceraPedido(pedidoActualizado);
   });
+}
+
+function formatearClaveMesUtc(fechaRaw: Date | string): string {
+  const fecha = fechaRaw instanceof Date ? fechaRaw : new Date(String(fechaRaw));
+  if (Number.isNaN(fecha.getTime())) {
+    return String(fechaRaw).slice(0, 7);
+  }
+  const anio = fecha.getUTCFullYear();
+  const mes = String(fecha.getUTCMonth() + 1).padStart(2, '0');
+  return `${anio}-${mes}`;
+}
+
+/**
+ * Calcula métricas consolidadas de ventas (total acumulado, ventas por producto y evolución mensual)
+ * para el Panel de Cooperativa excluyendo pedidos cancelados.
+ */
+export async function obtenerResumenVentasCooperativa(
+  usuario: UsuarioAutenticado,
+  cooperativaIdExplicito?: string,
+): Promise<ResumenVentasCooperativa> {
+  const cooperativaId =
+    usuario.rol === 'administrador' && cooperativaIdExplicito?.trim()
+      ? cooperativaIdExplicito.trim()
+      : usuario.cooperativaId;
+
+  if (!cooperativaId) {
+    throw new ErrorAplicacion('El usuario no pertenece a una cooperativa autorizada.', 403);
+  }
+
+  const consultaCoop = await consultar<{ id: string; nombre: string; region: string }>(
+    'SELECT id, nombre, region FROM cooperativas WHERE id = ?',
+    [cooperativaId],
+  );
+  const cooperativa = consultaCoop.rows[0];
+  if (!cooperativa) {
+    throw new ErrorAplicacion('Cooperativa no encontrada.', 404);
+  }
+
+  const consultaPedidosValidos = await consultar<{
+    id: string;
+    total: number | string;
+    creadoEn: Date | string;
+  }>(
+    `SELECT id, total, creado_en AS "creadoEn"
+     FROM pedidos
+     WHERE cooperativa_id = ? AND estado <> 'cancelado'
+     ORDER BY creado_en DESC`,
+    [cooperativaId],
+  );
+
+  let totalAcumuladoCentavos = 0;
+  const agrupadoPorMes = new Map<string, { pedidos: number; centavos: number }>();
+
+  for (const ped of consultaPedidosValidos.rows) {
+    const centavos = aCentavos(ped.total);
+    totalAcumuladoCentavos += centavos;
+    const claveMes = formatearClaveMesUtc(ped.creadoEn);
+    const actualMes = agrupadoPorMes.get(claveMes);
+    if (actualMes) {
+      actualMes.pedidos += 1;
+      actualMes.centavos += centavos;
+    } else {
+      agrupadoPorMes.set(claveMes, { pedidos: 1, centavos });
+    }
+  }
+
+  const consultaPorProducto = await consultar<{
+    productoId: string;
+    nombre: string;
+    unidades: number | string;
+    total: number | string;
+  }>(
+    `SELECT pr.id AS "productoId",
+            pr.nombre AS "nombre",
+            SUM(ip.cantidad) AS "unidades",
+            SUM(ip.cantidad * ip.precio_unitario) AS "total"
+     FROM items_pedido ip
+     INNER JOIN pedidos p ON p.id = ip.pedido_id
+     INNER JOIN productos pr ON pr.id = ip.producto_id
+     WHERE p.cooperativa_id = ? AND p.estado <> 'cancelado'
+     GROUP BY pr.id, pr.nombre
+     ORDER BY total DESC, pr.nombre ASC`,
+    [cooperativaId],
+  );
+
+  const ventasPorProducto: VentaPorProducto[] = consultaPorProducto.rows.map((fila) => ({
+    productoId: fila.productoId,
+    nombre: fila.nombre,
+    unidades: Number(fila.unidades),
+    total: desdeCentavos(aCentavos(fila.total)),
+  }));
+
+  const ventasPorMes: VentaPorMes[] = [...agrupadoPorMes.entries()]
+    .sort(([mesA], [mesB]) => mesB.localeCompare(mesA))
+    .map(([mes, datos]) => ({
+      mes,
+      pedidos: datos.pedidos,
+      total: desdeCentavos(datos.centavos),
+    }));
+
+  return {
+    cooperativa,
+    totalVendidoAcumulado: desdeCentavos(totalAcumuladoCentavos),
+    pedidosContabilizados: consultaPedidosValidos.rows.length,
+    ventasPorProducto,
+    ventasPorMes,
+  };
 }

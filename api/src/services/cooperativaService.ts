@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { consultar } from '../config/db.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import type { Cooperativa } from '../types/dominio.js';
@@ -7,6 +8,13 @@ export interface EntradaCrearCooperativa {
   readonly region: string;
 }
 
+interface FilaCooperativaSql {
+  readonly id: string;
+  readonly nombre: string;
+  readonly region: string;
+  readonly activa: boolean | number;
+}
+
 const COLUMNAS_COOPERATIVA = `
   id,
   nombre,
@@ -14,19 +22,28 @@ const COLUMNAS_COOPERATIVA = `
   activa
 `;
 
+function normalizarCooperativa(fila: FilaCooperativaSql): Cooperativa {
+  return {
+    id: fila.id,
+    nombre: fila.nombre,
+    region: fila.region,
+    activa: Boolean(fila.activa),
+  };
+}
+
 /**
  * Lista todas las cooperativas activas ordenadas alfabéticamente por nombre.
  */
 export async function listarCooperativasActivas(): Promise<readonly Cooperativa[]> {
-  const resultado = await consultar<Cooperativa>(
+  const resultado = await consultar<FilaCooperativaSql>(
     `SELECT ${COLUMNAS_COOPERATIVA}
      FROM cooperativas
-     WHERE activa = $1
+     WHERE activa = ?
      ORDER BY nombre ASC`,
     [true],
   );
 
-  return resultado.rows;
+  return resultado.rows.map(normalizarCooperativa);
 }
 
 /**
@@ -37,11 +54,11 @@ export async function obtenerCooperativaPorId(cooperativaId: string): Promise<Co
     throw new ErrorAplicacion('El identificador de la cooperativa es obligatorio.', 400);
   }
 
-  const resultado = await consultar<Cooperativa>(
+  const resultado = await consultar<FilaCooperativaSql>(
     `SELECT ${COLUMNAS_COOPERATIVA}
      FROM cooperativas
-     WHERE id = $1`,
-    [cooperativaId],
+     WHERE id = ?`,
+    [cooperativaId.trim()],
   );
 
   const cooperativa = resultado.rows[0];
@@ -49,7 +66,7 @@ export async function obtenerCooperativaPorId(cooperativaId: string): Promise<Co
     throw new ErrorAplicacion('Cooperativa no encontrada.', 404);
   }
 
-  return cooperativa;
+  return normalizarCooperativa(cooperativa);
 }
 
 /**
@@ -63,11 +80,18 @@ export async function crearCooperativa(entrada: EntradaCrearCooperativa): Promis
     throw new ErrorAplicacion('La región de la cooperativa es obligatoria.', 400);
   }
 
-  const resultado = await consultar<Cooperativa>(
-    `INSERT INTO cooperativas (nombre, region, activa)
-     VALUES ($1, $2, $3)
-     RETURNING ${COLUMNAS_COOPERATIVA}`,
-    [entrada.nombre.trim(), entrada.region.trim(), true],
+  const nuevoId = randomUUID();
+  await consultar(
+    `INSERT INTO cooperativas (id, nombre, region, activa)
+     VALUES (?, ?, ?, ?)`,
+    [nuevoId, entrada.nombre.trim(), entrada.region.trim(), true],
+  );
+
+  const resultado = await consultar<FilaCooperativaSql>(
+    `SELECT ${COLUMNAS_COOPERATIVA}
+     FROM cooperativas
+     WHERE id = ?`,
+    [nuevoId],
   );
 
   const cooperativaCreada = resultado.rows[0];
@@ -75,5 +99,5 @@ export async function crearCooperativa(entrada: EntradaCrearCooperativa): Promis
     throw new ErrorAplicacion('No se pudo registrar la cooperativa.', 500);
   }
 
-  return cooperativaCreada;
+  return normalizarCooperativa(cooperativaCreada);
 }

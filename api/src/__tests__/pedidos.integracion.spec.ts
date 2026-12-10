@@ -1,158 +1,111 @@
-import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { crearAplicacion } from '../app.js';
-import { consultar, poolDb } from '../config/db.js';
-import type { RequestAutenticado } from '../middlewares/autenticacion.js';
+import { cerrarBaseDatos, consultar } from '../config/db.js';
+import { crearTablasEsquema } from '../config/inicializarDb.js';
+import { firmarTokenAcceso, hashearContrasena } from '../utils/seguridad.js';
 
 /**
- * Suite de integración con Supertest para `POST /pedidos` ejecutada contra un motor
- * PostgreSQL real (vía `pg.Pool` sobre protocolo TCP PostgreSQL de PGlite o instancia
- * externa si se define `DATABASE_URL`), sin mockear ninguna consulta SQL ni transacción.
+ * Suite de integración con Supertest ejecutada contra motor SQL transaccional real
+ * usando consultas parametrizadas MySQL (`?`), JWT HS256 firmado y bcrypt real.
  */
 
-const TOKEN_COMPRADOR_PRUEBA = 'token-integracion-comprador';
 const COMPRADOR_ID = '11111111-1111-4111-8111-111111111111';
 const COOPERATIVA_ID = '22222222-2222-4222-8222-222222222222';
+const COOPERATIVA_AJENA_ID = '99999999-9999-4999-8999-999999999999';
+const USUARIO_COOP_ID = '44444444-4444-4444-8444-444444444444';
+const USUARIO_COOP_AJENA_ID = '55555555-5555-4555-8555-555555555555';
 const PRODUCTO_QUINUA_ID = '33333333-3333-4333-8333-333333333331';
 const PRODUCTO_MIEL_ID = '33333333-3333-4333-8333-333333333332';
 
-const DDL_ESQUEMA_PRUEBA = `
-  CREATE TABLE IF NOT EXISTS cooperativas (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    nombre VARCHAR(150) NOT NULL UNIQUE,
-    region VARCHAR(100) NOT NULL,
-    activa BOOLEAN NOT NULL DEFAULT true,
-    creada_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  );
+const tokenComprador = firmarTokenAcceso({
+  id: COMPRADOR_ID,
+  rol: 'comprador',
+  cooperativaId: null,
+});
 
-  CREATE TABLE IF NOT EXISTS usuarios (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    correo VARCHAR(150) NOT NULL UNIQUE,
-    nombre VARCHAR(150) NOT NULL,
-    rol VARCHAR(30) NOT NULL,
-    cooperativa_id UUID REFERENCES cooperativas(id) ON DELETE RESTRICT,
-    hash_contrasena TEXT NOT NULL
-  );
+const tokenCooperativa = firmarTokenAcceso({
+  id: USUARIO_COOP_ID,
+  rol: 'cooperativa',
+  cooperativaId: COOPERATIVA_ID,
+});
 
-  CREATE TABLE IF NOT EXISTS productos (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    cooperativa_id UUID NOT NULL REFERENCES cooperativas(id) ON DELETE RESTRICT,
-    nombre VARCHAR(150) NOT NULL,
-    descripcion TEXT NOT NULL DEFAULT '',
-    precio_unitario NUMERIC(12, 2) NOT NULL CHECK (precio_unitario > 0),
-    stock INTEGER NOT NULL CHECK (stock >= 0),
-    unidad VARCHAR(40) NOT NULL,
-    activo BOOLEAN NOT NULL DEFAULT true
-  );
-
-  CREATE TABLE IF NOT EXISTS pedidos (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    comprador_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
-    cooperativa_id UUID NOT NULL REFERENCES cooperativas(id) ON DELETE RESTRICT,
-    estado VARCHAR(20) NOT NULL DEFAULT 'pendiente',
-    total NUMERIC(12, 2) NOT NULL CHECK (total >= 0),
-    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  );
-
-  CREATE TABLE IF NOT EXISTS items_pedido (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    pedido_id UUID NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
-    producto_id UUID NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    cantidad INTEGER NOT NULL CHECK (cantidad > 0),
-    precio_unitario NUMERIC(12, 2) NOT NULL CHECK (precio_unitario > 0),
-    UNIQUE (pedido_id, producto_id)
-  );
-`;
-
-function construirAppIntegracion() {
-  const appRaiz = express();
-
-  // Hidrata el contexto de sesión autenticada cuando llega el Bearer de prueba antes de crearAplicacion().
-  appRaiz.use((req: RequestAutenticado, _res, next) => {
-    if (req.headers.authorization === `Bearer ${TOKEN_COMPRADOR_PRUEBA}`) {
-      req.usuario = {
-        id: COMPRADOR_ID,
-        rol: 'comprador',
-        cooperativaId: null,
-      };
-    }
-    next();
-  });
-
-  appRaiz.use(crearAplicacion());
-  return appRaiz;
-}
+const tokenCooperativaAjena = firmarTokenAcceso({
+  id: USUARIO_COOP_AJENA_ID,
+  rol: 'cooperativa',
+  cooperativaId: COOPERATIVA_AJENA_ID,
+});
 
 async function leerStockReal(productoId: string): Promise<number> {
-  const resultado = await consultar<{ stock: number }>(
-    'SELECT stock FROM productos WHERE id = $1',
+  const resultado = await consultar<{ stock: number | string }>(
+    'SELECT stock FROM productos WHERE id = ?',
     [productoId],
   );
-  return resultado.rows[0]?.stock ?? -1;
+  return Number(resultado.rows[0]?.stock ?? -1);
 }
 
 async function contarFilasTabla(tabla: 'pedidos' | 'items_pedido'): Promise<number> {
   const sql =
     tabla === 'pedidos'
-      ? 'SELECT COUNT(*)::int AS total FROM pedidos'
-      : 'SELECT COUNT(*)::int AS total FROM items_pedido';
-  const resultado = await consultar<{ total: number }>(sql);
-  return resultado.rows[0]?.total ?? 0;
+      ? 'SELECT COUNT(*) AS total FROM pedidos'
+      : 'SELECT COUNT(*) AS total FROM items_pedido';
+  const resultado = await consultar<{ total: number | string }>(sql);
+  return Number(resultado.rows[0]?.total ?? 0);
 }
 
-describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => {
-  const app = construirAppIntegracion();
-  let motorPgPrueba: PGlite | null = null;
-  let servidorSocketPg: PGLiteSocketServer | null = null;
+describe('Integración SQL real (MySQL ?) · Compras seguras, ABM cooperativa y Panel de ventas', () => {
+  const app = crearAplicacion();
+  let hashPrueba = '';
 
   beforeAll(async () => {
-    if (!process.env['DATABASE_URL']) {
-      const puertoPrueba = Number(process.env['PGPORT'] ?? '5433');
-      motorPgPrueba = await PGlite.create();
-      servidorSocketPg = new PGLiteSocketServer({
-        db: motorPgPrueba,
-        host: '127.0.0.1',
-        port: puertoPrueba,
-        maxConnections: 10,
-      });
-      await servidorSocketPg.start();
-    }
-
-    await poolDb.query(DDL_ESQUEMA_PRUEBA);
+    await crearTablasEsquema();
+    hashPrueba = await hashearContrasena('ClaveSeguraPrueba2026');
   }, 30_000);
 
   beforeEach(async () => {
-    await poolDb.query(
-      'TRUNCATE TABLE items_pedido, pedidos, productos, usuarios, cooperativas CASCADE',
-    );
+    await consultar('DELETE FROM items_pedido');
+    await consultar('DELETE FROM pedidos');
+    await consultar('DELETE FROM productos');
+    await consultar('DELETE FROM usuarios');
+    await consultar('DELETE FROM cooperativas');
 
     await consultar(
       `INSERT INTO cooperativas (id, nombre, region, activa)
-       VALUES ($1, $2, $3, $4)`,
-      [COOPERATIVA_ID, 'Coop. Puna Norte', 'Jujuy', true],
+       VALUES (?, ?, ?, ?), (?, ?, ?, ?)`,
+      [COOPERATIVA_ID, 'Coop. Puna Norte', 'Jujuy', true, COOPERATIVA_AJENA_ID, 'Coop. Ajena', 'Salta', true],
     );
 
     await consultar(
       `INSERT INTO usuarios (id, correo, nombre, rol, cooperativa_id, hash_contrasena)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+       VALUES (?, ?, ?, ?, ?, ?),
+              (?, ?, ?, ?, ?, ?),
+              (?, ?, ?, ?, ?, ?)`,
       [
         COMPRADOR_ID,
         'comprador@feriaandina.org',
         'Ana Compradora',
         'comprador',
         null,
-        '$2b$12$hashSimuladoSoloParaIntegracionDePedidos0000000000000',
+        hashPrueba,
+        USUARIO_COOP_ID,
+        'coop@feriaandina.org',
+        'Coop. Puna Norte',
+        'cooperativa',
+        COOPERATIVA_ID,
+        hashPrueba,
+        USUARIO_COOP_AJENA_ID,
+        'ajena@feriaandina.org',
+        'Coop. Ajena',
+        'cooperativa',
+        COOPERATIVA_AJENA_ID,
+        hashPrueba,
       ],
     );
 
     await consultar(
-      `INSERT INTO productos (id, cooperativa_id, nombre, descripcion, precio_unitario, stock, unidad)
-       VALUES ($1, $2, $3, $4, $5, $6, $7),
-              ($8, $2, $9, $10, $11, $12, $13)`,
+      `INSERT INTO productos (id, cooperativa_id, nombre, descripcion, precio_unitario, stock, unidad, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?),
+              (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         PRODUCTO_QUINUA_ID,
         COOPERATIVA_ID,
@@ -161,30 +114,27 @@ describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => 
         3200,
         10,
         'kg',
+        true,
         PRODUCTO_MIEL_ID,
+        COOPERATIVA_ID,
         'Miel Pura de Queñua',
         'Cosecha altoandina',
         4500,
         3,
         'frasco 500g',
+        true,
       ],
     );
   });
 
   afterAll(async () => {
-    await poolDb.end();
-    if (servidorSocketPg) {
-      await servidorSocketPg.stop();
-    }
-    if (motorPgPrueba) {
-      await motorPgPrueba.close();
-    }
+    await cerrarBaseDatos();
   });
 
-  it('responde 201 Created en un pedido válido, persiste cabecera/ítems y descuenta el stock real en PostgreSQL', async () => {
+  it('responde 201 Created en un pedido válido con JWT real, persiste cabecera/ítems y descuenta el stock real', async () => {
     const respuesta = await request(app)
       .post('/pedidos')
-      .set('Authorization', `Bearer ${TOKEN_COMPRADOR_PRUEBA}`)
+      .set('Authorization', `Bearer ${tokenComprador}`)
       .send({
         cooperativaId: COOPERATIVA_ID,
         items: [
@@ -202,17 +152,45 @@ describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => 
     });
     expect(respuesta.body.pedido.items).toHaveLength(2);
 
-    // Verificación directa en PostgreSQL: stock descontado (10 -> 6 y 3 -> 0) y filas persistidas.
     expect(await leerStockReal(PRODUCTO_QUINUA_ID)).toBe(6);
     expect(await leerStockReal(PRODUCTO_MIEL_ID)).toBe(0);
     expect(await contarFilasTabla('pedidos')).toBe(1);
     expect(await contarFilasTabla('items_pedido')).toBe(2);
   });
 
+  it('seguridad en compras: ignora precios manipulados o compradorId falso enviados por el cliente y cobra el precio real de base de datos', async () => {
+    const respuesta = await request(app)
+      .post('/pedidos')
+      .set('Authorization', `Bearer ${tokenComprador}`)
+      .send({
+        compradorId: 'atacante-suplantado',
+        cooperativaId: COOPERATIVA_ID,
+        total: 0.01,
+        items: [
+          {
+            productoId: PRODUCTO_QUINUA_ID,
+            cantidad: 2,
+            precioUnitario: 1,
+            precio: 1,
+          },
+        ],
+      });
+
+    expect(respuesta.status).toBe(201);
+    expect(respuesta.body.pedido.compradorId).toBe(COMPRADOR_ID);
+    expect(respuesta.body.pedido.total).toBe(6400);
+    expect(respuesta.body.pedido.items[0]).toMatchObject({
+      productoId: PRODUCTO_QUINUA_ID,
+      cantidad: 2,
+      precioUnitario: 3200,
+      subtotal: 6400,
+    });
+  });
+
   it('responde 400 Bad Request ante payloads inválidos (lista items vacía y cantidad negativa) sin tocar el stock', async () => {
     const respuestaItemsVacios = await request(app)
       .post('/pedidos')
-      .set('Authorization', `Bearer ${TOKEN_COMPRADOR_PRUEBA}`)
+      .set('Authorization', `Bearer ${tokenComprador}`)
       .send({
         cooperativaId: COOPERATIVA_ID,
         items: [],
@@ -223,7 +201,7 @@ describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => 
 
     const respuestaCantidadNegativa = await request(app)
       .post('/pedidos')
-      .set('Authorization', `Bearer ${TOKEN_COMPRADOR_PRUEBA}`)
+      .set('Authorization', `Bearer ${tokenComprador}`)
       .send({
         cooperativaId: COOPERATIVA_ID,
         items: [{ productoId: PRODUCTO_QUINUA_ID, cantidad: -2 }],
@@ -237,11 +215,9 @@ describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => 
   });
 
   it('responde 409 Conflict cuando la compra supera el stock disponible, haciendo ROLLBACK sin crear pedido ni alterar stock', async () => {
-    // Intenta comprar 2 unidades de Quinua (stock 10, válido) + 4 de Miel (stock 3, insuficiente).
-    // Verifica que el ROLLBACK de PostgreSQL revierta incluso el descuento parcial de Quinua.
     const respuesta = await request(app)
       .post('/pedidos')
-      .set('Authorization', `Bearer ${TOKEN_COMPRADOR_PRUEBA}`)
+      .set('Authorization', `Bearer ${tokenComprador}`)
       .send({
         cooperativaId: COOPERATIVA_ID,
         items: [
@@ -259,5 +235,78 @@ describe('POST /pedidos · Integración con Supertest y PostgreSQL real', () => 
     expect(await contarFilasTabla('items_pedido')).toBe(0);
     expect(await leerStockReal(PRODUCTO_QUINUA_ID)).toBe(10);
     expect(await leerStockReal(PRODUCTO_MIEL_ID)).toBe(3);
+  });
+
+  it('ABM de cooperativa y Panel de ventas: permite ajustar stock (+1, -1, 0), bloquea IDOR de otra cooperativa (403) y calcula ventas excluyendo cancelados', async () => {
+    // 1. +1 stock por la cooperativa dueña
+    const rMasUno = await request(app)
+      .patch(`/productos/${PRODUCTO_MIEL_ID}`)
+      .set('Authorization', `Bearer ${tokenCooperativa}`)
+      .send({ ajusteStock: 1 });
+    expect(rMasUno.status).toBe(200);
+    expect(rMasUno.body.producto.stock).toBe(4);
+
+    // 2. Bloquea modificación por otra cooperativa (anti-IDOR 403)
+    const rIdor = await request(app)
+      .patch(`/productos/${PRODUCTO_MIEL_ID}`)
+      .set('Authorization', `Bearer ${tokenCooperativaAjena}`)
+      .send({ stock: 0 });
+    expect(rIdor.status).toBe(403);
+    expect(await leerStockReal(PRODUCTO_MIEL_ID)).toBe(4);
+
+    // 3. Crear 2 pedidos: uno queda confirmado y otro se cancela (restituyendo stock)
+    const ped1 = await request(app)
+      .post('/pedidos')
+      .set('Authorization', `Bearer ${tokenComprador}`)
+      .send({
+        cooperativaId: COOPERATIVA_ID,
+        items: [{ productoId: PRODUCTO_QUINUA_ID, cantidad: 2 }],
+      });
+    expect(ped1.status).toBe(201);
+
+    const ped2 = await request(app)
+      .post('/pedidos')
+      .set('Authorization', `Bearer ${tokenComprador}`)
+      .send({
+        cooperativaId: COOPERATIVA_ID,
+        items: [{ productoId: PRODUCTO_MIEL_ID, cantidad: 1 }],
+      });
+    expect(ped2.status).toBe(201);
+
+    // Comprador cancela ped2 mientras está pendiente -> stock de Miel vuelve a 4
+    const rCancel = await request(app)
+      .patch(`/pedidos/${String(ped2.body.pedido.id)}/estado`)
+      .set('Authorization', `Bearer ${tokenComprador}`)
+      .send({ estado: 'cancelado' });
+    expect(rCancel.status).toBe(200);
+    expect(await leerStockReal(PRODUCTO_MIEL_ID)).toBe(4);
+
+    // 4. Panel de ventas solo contabiliza ped1 (2 * 3200 = 6400)
+    const rVentas = await request(app)
+      .get('/pedidos/resumen-ventas')
+      .set('Authorization', `Bearer ${tokenCooperativa}`);
+    expect(rVentas.status).toBe(200);
+    expect(rVentas.body.resumen.pedidosContabilizados).toBe(1);
+    expect(rVentas.body.resumen.totalVendidoAcumulado).toBe(6400);
+    expect(rVentas.body.resumen.ventasPorProducto).toEqual([
+      expect.objectContaining({
+        productoId: PRODUCTO_QUINUA_ID,
+        unidades: 2,
+        total: 6400,
+      }),
+    ]);
+
+    // 5. Baja lógica de producto (DELETE /productos/:id) lo quita del catálogo público
+    const rDelete = await request(app)
+      .delete(`/productos/${PRODUCTO_MIEL_ID}`)
+      .set('Authorization', `Bearer ${tokenCooperativa}`);
+    expect(rDelete.status).toBe(200);
+
+    const rCatalogo = await request(app)
+      .get('/productos')
+      .query({ cooperativaId: COOPERATIVA_ID });
+    expect(rCatalogo.status).toBe(200);
+    expect(rCatalogo.body.productos).toHaveLength(1);
+    expect(rCatalogo.body.productos[0].id).toBe(PRODUCTO_QUINUA_ID);
   });
 });

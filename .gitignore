@@ -16,3 +16,9 @@ build/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# Datos locales de base de datos en desarrollo
+api/data/
+data/
+*.sqlite
+*.sqlite-journal
