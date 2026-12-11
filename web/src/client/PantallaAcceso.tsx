@@ -92,26 +92,27 @@ export function PantallaAcceso({ urlBaseApi }: PantallaAccesoProps) {
             Comercio Justo · NOA
           </span>
           <h2 className={estilos['tituloEditorial'] ?? 'tituloEditorial'}>
-            Del productor andino a tu mesa, con trazabilidad y compra segura
+            Del productor andino a tu mesa, directo de cada región
           </h2>
           <p className={estilos['textoEditorial'] ?? 'textoEditorial'}>
             Conecta directamente con cooperativas regionales de Quebrada, Puna y Valles Calchaquíes.
-            Cada pedido verifica stock en tiempo real y protege tu sesión con autenticación firmada.
+            Alimentos agroecológicos, dulces artesanales y tejidos tradicionales elaborados en
+            origen.
           </p>
         </div>
 
         <ul className={estilos['listaGarantias'] ?? 'listaGarantias'}>
           <li className={estilos['itemGarantia'] ?? 'itemGarantia'}>
-            <strong>Precios blindados en servidor:</strong> el total se recalcula en MySQL en
-            centavos exactos, impidiendo alteraciones desde el navegador.
+            <strong>Sin intermediarios:</strong> cada compra llega de forma directa a las familias y
+            cooperativas productoras del norte argentino.
           </li>
           <li className={estilos['itemGarantia'] ?? 'itemGarantia'}>
-            <strong>Control transaccional de stock:</strong> bloqueo de filas{' '}
-            <code>SELECT ... FOR UPDATE</code> contra sobreventas simultáneas.
+            <strong>Sabores y oficios regionales:</strong> quinua, harinas nativas, miel, especias
+            de los valles y textiles en fibra natural.
           </li>
           <li className={estilos['itemGarantia'] ?? 'itemGarantia'}>
-            <strong>Seguridad bcrypt + JWT HS256:</strong> contraseñas con factor de costo 12 y
-            control estricto de permisos por cooperativa.
+            <strong>Disponibilidad actualizada:</strong> buscá por producto para ver qué cooperativa
+            lo ofrece hoy y armá tu pedido al instante.
           </li>
         </ul>
       </section>

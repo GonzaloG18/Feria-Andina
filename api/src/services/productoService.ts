@@ -28,6 +28,40 @@ export interface ResultadoCatalogoProductos {
   };
 }
 
+export interface ProductoBusquedaCooperativa extends ProductoCatalogo {
+  readonly descripcion: string;
+  readonly unidad: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+  readonly enStock: boolean;
+}
+
+export interface ResumenCooperativaBusqueda {
+  readonly cooperativaId: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+  readonly totalCoincidencias: number;
+  readonly disponiblesEnStock: number;
+}
+
+export interface FiltrosBusquedaProductos {
+  readonly textoBusqueda?: string;
+  readonly cooperativaId?: string;
+  readonly soloConStock?: boolean;
+  readonly pagina?: number;
+}
+
+export interface ResultadoBusquedaProductos {
+  readonly productos: readonly ProductoBusquedaCooperativa[];
+  readonly cooperativasConProducto: readonly ResumenCooperativaBusqueda[];
+  readonly paginacion: {
+    readonly pagina: number;
+    readonly porPagina: number;
+    readonly cantidad: number;
+    readonly haySiguiente: boolean;
+  };
+}
+
 export interface EntradaCrearProducto {
   readonly cooperativaId: string;
   readonly nombre: string;
@@ -128,6 +162,160 @@ export async function listarProductosPorCooperativa(
       pagina,
       porPagina: LIMITE_PRODUCTOS_POR_PAGINA,
       cantidad: productosPagina.length,
+      haySiguiente,
+    },
+  };
+}
+
+function escaparPatronLike(texto: string): string {
+  return texto.replace(/!/g, '!!').replace(/%/g, '!%').replace(/_/g, '!_');
+}
+
+interface FilaBusquedaProductoSql {
+  readonly id: string;
+  readonly nombre: string;
+  readonly descripcion: string;
+  readonly precio: number | string;
+  readonly stock: number | string;
+  readonly unidad: string;
+  readonly cooperativaId: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+}
+
+interface FilaResumenCooperativaSql {
+  readonly cooperativaId: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+  readonly totalCoincidencias: number | string;
+  readonly disponiblesEnStock: number | string;
+}
+
+/**
+ * Busca productos activos a través de todas las cooperativas (o una cooperativa específica),
+ * permitiendo filtrar por disponibilidad de stock e informando qué cooperativas lo comercializan.
+ */
+export async function buscarProductosEnCooperativas(
+  filtros: FiltrosBusquedaProductos = {},
+): Promise<ResultadoBusquedaProductos> {
+  const textoLimpio = (filtros.textoBusqueda ?? '').trim();
+  if (textoLimpio.length > 100) {
+    throw new ErrorAplicacion('El texto de búsqueda no puede superar los 100 caracteres.', 400);
+  }
+
+  const pagina = filtros.pagina ?? 1;
+  if (!Number.isSafeInteger(pagina) || pagina < 1) {
+    throw new ErrorAplicacion(
+      'El parámetro pagina debe ser un entero positivo mayor o igual a 1.',
+      400,
+    );
+  }
+
+  let coopLimpia: string | undefined;
+  if (filtros.cooperativaId !== undefined && filtros.cooperativaId.trim() !== '') {
+    coopLimpia = filtros.cooperativaId.trim().toLowerCase();
+    if (!PATRON_UUID.test(coopLimpia)) {
+      throw new ErrorAplicacion(
+        'El filtro cooperativaId debe tener formato UUID válido.',
+        400,
+      );
+    }
+  }
+
+  const condicionesBase: string[] = ['p.activo = TRUE', 'c.activa = TRUE'];
+  const parametrosBase: unknown[] = [];
+
+  if (textoLimpio) {
+    const patron = `%${escaparPatronLike(textoLimpio.toLowerCase())}%`;
+    condicionesBase.push(
+      "(LOWER(p.nombre) LIKE ? ESCAPE '!' OR LOWER(p.descripcion) LIKE ? ESCAPE '!')",
+    );
+    parametrosBase.push(patron, patron);
+  }
+
+  if (filtros.soloConStock) {
+    condicionesBase.push('p.stock > 0');
+  }
+
+  // El resumen por cooperativa se calcula sobre el término y filtro de stock para mostrar todas las cooperativas que lo tienen.
+  const whereResumen = `WHERE ${condicionesBase.join(' AND ')}`;
+  const resumenSql = await consultar<FilaResumenCooperativaSql>(
+    `SELECT c.id AS "cooperativaId",
+            c.nombre AS "cooperativaNombre",
+            c.region AS "cooperativaRegion",
+            COUNT(*) AS "totalCoincidencias",
+            SUM(CASE WHEN p.stock > 0 THEN 1 ELSE 0 END) AS "disponiblesEnStock"
+     FROM productos p
+     INNER JOIN cooperativas c ON c.id = p.cooperativa_id
+     ${whereResumen}
+     GROUP BY c.id, c.nombre, c.region
+     ORDER BY SUM(CASE WHEN p.stock > 0 THEN 1 ELSE 0 END) DESC, c.nombre ASC`,
+    parametrosBase,
+  );
+
+  const condicionesProductos = [...condicionesBase];
+  const parametrosProductos = [...parametrosBase];
+  if (coopLimpia) {
+    condicionesProductos.push('p.cooperativa_id = ?');
+    parametrosProductos.push(coopLimpia);
+  }
+
+  const whereProductos = `WHERE ${condicionesProductos.join(' AND ')}`;
+  const desplazamiento = (pagina - 1) * LIMITE_PRODUCTOS_POR_PAGINA;
+  const limiteConSondeo = LIMITE_PRODUCTOS_POR_PAGINA + 1;
+
+  const resultadoProductos = await consultar<FilaBusquedaProductoSql>(
+    `SELECT p.id,
+            p.nombre,
+            p.descripcion,
+            p.precio_unitario AS precio,
+            p.stock,
+            p.unidad,
+            p.cooperativa_id AS "cooperativaId",
+            c.nombre AS "cooperativaNombre",
+            c.region AS "cooperativaRegion"
+     FROM productos p
+     INNER JOIN cooperativas c ON c.id = p.cooperativa_id
+     ${whereProductos}
+     ORDER BY (CASE WHEN p.stock > 0 THEN 0 ELSE 1 END) ASC, p.nombre ASC, c.nombre ASC
+     LIMIT ? OFFSET ?`,
+    [...parametrosProductos, limiteConSondeo, desplazamiento],
+  );
+
+  const haySiguiente = resultadoProductos.rows.length > LIMITE_PRODUCTOS_POR_PAGINA;
+  const productosMapeados: ProductoBusquedaCooperativa[] = resultadoProductos.rows
+    .slice(0, LIMITE_PRODUCTOS_POR_PAGINA)
+    .map((fila) => {
+      const stockNum = Number(fila.stock);
+      return {
+        id: fila.id,
+        nombre: fila.nombre,
+        descripcion: fila.descripcion,
+        precio: redondearMoneda(fila.precio),
+        stock: stockNum,
+        unidad: fila.unidad,
+        cooperativaId: fila.cooperativaId,
+        cooperativaNombre: fila.cooperativaNombre,
+        cooperativaRegion: fila.cooperativaRegion,
+        enStock: stockNum > 0,
+      };
+    });
+
+  const cooperativasConProducto: ResumenCooperativaBusqueda[] = resumenSql.rows.map((fila) => ({
+    cooperativaId: fila.cooperativaId,
+    cooperativaNombre: fila.cooperativaNombre,
+    cooperativaRegion: fila.cooperativaRegion,
+    totalCoincidencias: Number(fila.totalCoincidencias),
+    disponiblesEnStock: Number(fila.disponiblesEnStock),
+  }));
+
+  return {
+    productos: productosMapeados,
+    cooperativasConProducto,
+    paginacion: {
+      pagina,
+      porPagina: LIMITE_PRODUCTOS_POR_PAGINA,
+      cantidad: productosMapeados.length,
       haySiguiente,
     },
   };

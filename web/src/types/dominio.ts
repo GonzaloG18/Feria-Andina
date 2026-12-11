@@ -60,6 +60,33 @@ export interface RespuestaCatalogoPaginado {
   readonly paginacion: PaginacionCatalogo;
 }
 
+export interface ProductoBusquedaCooperativa extends ProductoCatalogo {
+  readonly descripcion: string;
+  readonly unidad: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+  readonly enStock: boolean;
+}
+
+export interface ResumenCooperativaBusqueda {
+  readonly cooperativaId: string;
+  readonly cooperativaNombre: string;
+  readonly cooperativaRegion: string;
+  readonly totalCoincidencias: number;
+  readonly disponiblesEnStock: number;
+}
+
+export interface RespuestaBusquedaProductos {
+  readonly productos: readonly ProductoBusquedaCooperativa[];
+  readonly cooperativasConProducto: readonly ResumenCooperativaBusqueda[];
+  readonly paginacion: {
+    readonly pagina: number;
+    readonly porPagina: number;
+    readonly cantidad: number;
+    readonly haySiguiente: boolean;
+  };
+}
+
 export interface ItemCarrito {
   readonly productoId: string;
   readonly nombre: string;

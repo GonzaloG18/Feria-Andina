@@ -172,7 +172,7 @@ export function VistaMisPedidos({ urlBaseApi }: VistaMisPedidosProps) {
                     >
                       {cancelandoId === pedido.id
                         ? 'Cancelando...'
-                        : 'Cancelar pedido y restituir stock'}
+                        : 'Cancelar pedido'}
                     </button>
                   </div>
                 ) : null}

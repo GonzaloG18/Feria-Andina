@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CarritoCompras } from '../client/CarritoCompras';
+import { BuscadorProductos } from '../client/BuscadorProductos';
 import { Catalogo } from '../client/Catalogo';
 import { crearStore } from '../store';
 import { iniciarSesionThunk } from '../store/slices/sesionSlice';
@@ -236,5 +237,79 @@ describe('Catálogo + CarritoCompras (+ / −, reflejo de precio en vivo y compr
     );
     expect(llamadaPostPedido).toBeDefined();
     expect(llamadaPostPedido?.auth).toBe('Bearer jwt-firmado-prueba');
+  });
+
+  it('BuscadorProductos muestra qué cooperativas tienen el producto, indica si está en stock y permite agregarlo al carrito', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          productos: [
+            {
+              id: 'prod-quinua-quebrada',
+              nombre: 'Quinua orgánica 1kg',
+              descripcion: 'Grano agroecológico',
+              precio: 2500,
+              stock: 11,
+              unidad: '1kg',
+              cooperativaId: COOPERATIVA_UUID,
+              cooperativaNombre: 'Manos de la Quebrada',
+              cooperativaRegion: 'Purmamarca',
+              enStock: true,
+            },
+          ],
+          cooperativasConProducto: [
+            {
+              cooperativaId: COOPERATIVA_UUID,
+              cooperativaNombre: 'Manos de la Quebrada',
+              cooperativaRegion: 'Purmamarca',
+              totalCoincidencias: 1,
+              disponiblesEnStock: 1,
+            },
+          ],
+          paginacion: {
+            pagina: 1,
+            porPagina: 20,
+            cantidad: 1,
+            haySiguiente: false,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const store = crearStore();
+    render(
+      <Provider store={store}>
+        <div>
+          <BuscadorProductos
+            cooperativas={[
+              {
+                id: COOPERATIVA_UUID,
+                nombre: 'Manos de la Quebrada',
+                region: 'Purmamarca',
+                activa: true,
+              },
+            ]}
+            urlBaseApi="http://127.0.0.1:4000"
+          />
+          <CarritoCompras urlBaseApi="http://127.0.0.1:4000" />
+        </div>
+      </Provider>,
+    );
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar producto' }), {
+      target: { value: 'quinua' },
+    });
+
+    await screen.findByRole('heading', { name: 'Quinua orgánica 1kg' });
+    expect(
+      screen.getByRole('button', {
+        name: 'Manos de la Quebrada (Purmamarca) · 1 en stock',
+      }),
+    ).toBeDefined();
+    expect(screen.getByText('Manos de la Quebrada · Purmamarca')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar al carrito' }));
+    expect(screen.getByText('1 unidad')).toBeDefined();
   });
 });

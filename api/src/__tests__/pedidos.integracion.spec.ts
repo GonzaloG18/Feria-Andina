@@ -309,4 +309,51 @@ describe('Integración SQL real (MySQL ?) · Compras seguras, ABM cooperativa y 
     expect(rCatalogo.body.productos).toHaveLength(1);
     expect(rCatalogo.body.productos[0].id).toBe(PRODUCTO_QUINUA_ID);
   });
+
+  it('GET /productos/buscar: filtra por texto entre cooperativas, informa qué cooperativa tiene stock y valida parámetros inválidos con 400', async () => {
+    const prodAgotadoAjenoId = '33333333-3333-4333-8333-333333333399';
+    await consultar(
+      `INSERT INTO productos (id, cooperativa_id, nombre, descripcion, precio_unitario, stock, unidad, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        prodAgotadoAjenoId,
+        COOPERATIVA_AJENA_ID,
+        'Quinua Negra de Salta',
+        'Edición agotada',
+        3900,
+        0,
+        'kg',
+        true,
+      ],
+    );
+
+    const rBusquedaTodas = await request(app)
+      .get('/productos/buscar')
+      .query({ q: 'quinua' });
+    expect(rBusquedaTodas.status).toBe(200);
+    expect(rBusquedaTodas.body.productos).toHaveLength(2);
+    expect(rBusquedaTodas.body.productos[0]).toMatchObject({
+      id: PRODUCTO_QUINUA_ID,
+      cooperativaNombre: 'Coop. Puna Norte',
+      enStock: true,
+    });
+    expect(rBusquedaTodas.body.productos[1]).toMatchObject({
+      id: prodAgotadoAjenoId,
+      cooperativaNombre: 'Coop. Ajena',
+      enStock: false,
+    });
+    expect(rBusquedaTodas.body.cooperativasConProducto).toHaveLength(2);
+
+    const rSoloConStock = await request(app)
+      .get('/productos/buscar')
+      .query({ q: 'quinua', soloConStock: 'true' });
+    expect(rSoloConStock.status).toBe(200);
+    expect(rSoloConStock.body.productos).toHaveLength(1);
+    expect(rSoloConStock.body.productos[0].id).toBe(PRODUCTO_QUINUA_ID);
+
+    const rParamInvalido = await request(app)
+      .get('/productos/buscar')
+      .query({ soloConStock: 'invalido' });
+    expect(rParamInvalido.status).toBe(400);
+  });
 });

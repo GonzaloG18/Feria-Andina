@@ -5,6 +5,9 @@ import estilos from './TarjetaProducto.module.css';
 
 export interface TarjetaProductoProps {
   readonly producto: ProductoCatalogo;
+  readonly cooperativaNombre?: string;
+  readonly cooperativaRegion?: string;
+  readonly descripcion?: string;
   readonly cantidadEnCarrito?: number;
   readonly onAgregarAlCarrito?: (producto: ProductoCatalogo) => void;
   readonly onIncrementarEnCarrito?: (productoId: string) => void;
@@ -29,6 +32,9 @@ export function formatearPrecioPesosArgentinos(precio: number): string {
  */
 export function TarjetaProducto({
   producto,
+  cooperativaNombre,
+  cooperativaRegion,
+  descripcion,
   cantidadEnCarrito = 0,
   onAgregarAlCarrito,
   onIncrementarEnCarrito,
@@ -40,11 +46,16 @@ export function TarjetaProducto({
     : (estilos['etiquetaStock'] ?? 'etiquetaStock');
 
   const mostrarAccionesCompra = Boolean(onAgregarAlCarrito);
+  const textoOrigen = cooperativaNombre
+    ? cooperativaRegion
+      ? `${cooperativaNombre} · ${cooperativaRegion}`
+      : cooperativaNombre
+    : 'Origen Regional';
 
   return (
     <article className={estilos['tarjeta'] ?? 'tarjeta'}>
       <div className={estilos['franjaSuperior'] ?? 'franjaSuperior'}>
-        <span className={estilos['selloOrigen'] ?? 'selloOrigen'}>Origen Regional</span>
+        <span className={estilos['selloOrigen'] ?? 'selloOrigen'}>{textoOrigen}</span>
         {agotado ? (
           <span className={estilos['selloAgotado'] ?? 'selloAgotado'}>Agotado</span>
         ) : null}
@@ -52,6 +63,11 @@ export function TarjetaProducto({
 
       <div className={estilos['encabezado'] ?? 'encabezado'}>
         <h3 className={estilos['nombre'] ?? 'nombre'}>{producto.nombre}</h3>
+        {descripcion ? (
+          <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b', lineHeight: 1.4 }}>
+            {descripcion}
+          </p>
+        ) : null}
         <span className={claseEtiqueta}>
           {agotado ? 'Sin stock' : `Stock disponible: ${producto.stock}`}
         </span>

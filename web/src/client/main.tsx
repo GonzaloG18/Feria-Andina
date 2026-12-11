@@ -7,6 +7,7 @@ import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { vaciarCarrito } from '../store/slices/carritoSlice';
 import { cerrarSesion } from '../store/slices/sesionSlice';
 import type { Cooperativa } from '../types/dominio';
+import { BuscadorProductos } from './BuscadorProductos';
 import { CarritoCompras } from './CarritoCompras';
 import { Catalogo } from './Catalogo';
 import estilos from './FeriaAndinaApp.module.css';
@@ -74,6 +75,7 @@ function ContenidoFeriaAndina() {
   const [cooperativaId, setCooperativaId] = useState<string>(obtenerCooperativaInicial);
   const [vistaComprador, setVistaComprador] = useState<VistaComprador>('catalogo');
   const [marcaRecargaCatalogo, setMarcaRecargaCatalogo] = useState<number>(0);
+  const [modoBusquedaActivo, setModoBusquedaActivo] = useState<boolean>(false);
 
   useEffect(() => {
     const controlador = new AbortController();
@@ -173,65 +175,71 @@ function ContenidoFeriaAndina() {
                   Mis pedidos
                 </button>
               </nav>
-
-              <span className={estilos['insigniaSeguridad'] ?? 'insigniaSeguridad'}>
-                <span className={estilos['puntoTerracota'] ?? 'puntoTerracota'} />
-                Compra protegida · JWT + Bloqueo de stock MySQL
-              </span>
             </div>
 
             {vistaComprador === 'pedidos' ? (
               <VistaMisPedidos urlBaseApi={urlBaseApi} />
             ) : (
-              <>
-                <div className={estilos['barraCooperativa'] ?? 'barraCooperativa'}>
-                  <div className={estilos['selectorCoopGrupo'] ?? 'selectorCoopGrupo'}>
-                    <label
-                      htmlFor="selector-cooperativa-tienda"
-                      style={{ fontWeight: 800, fontSize: '0.92rem', color: '#1e293b' }}
-                    >
-                      Cooperativa:
-                    </label>
-                    <select
-                      id="selector-cooperativa-tienda"
-                      className={estilos['entradaTexto'] ?? 'entradaTexto'}
-                      value={cooperativaId}
-                      onChange={(e) => setCooperativaId(e.target.value)}
-                    >
-                      {cooperativas.map((coop) => (
-                        <option key={coop.id} value={coop.id}>
-                          {coop.nombre} ({coop.region})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              <div className={estilos['layoutTienda'] ?? 'layoutTienda'}>
+                <div>
+                  <BuscadorProductos
+                    cooperativas={cooperativas}
+                    urlBaseApi={urlBaseApi}
+                    marcaRecarga={marcaRecargaCatalogo}
+                    onCambioModoBusqueda={setModoBusquedaActivo}
+                  />
 
-                  {cooperativaSeleccionada ? (
-                    <span className={estilos['insigniaRegionDemo'] ?? 'insigniaRegionDemo'}>
-                      {cooperativaSeleccionada.region} · Productores directos
-                    </span>
+                  {!modoBusquedaActivo ? (
+                    <>
+                      <div className={estilos['barraCooperativa'] ?? 'barraCooperativa'}>
+                        <div className={estilos['selectorCoopGrupo'] ?? 'selectorCoopGrupo'}>
+                          <label
+                            htmlFor="selector-cooperativa-tienda"
+                            style={{ fontWeight: 800, fontSize: '0.92rem', color: '#1e293b' }}
+                          >
+                            Cooperativa:
+                          </label>
+                          <select
+                            id="selector-cooperativa-tienda"
+                            className={estilos['entradaTexto'] ?? 'entradaTexto'}
+                            value={cooperativaId}
+                            onChange={(e) => setCooperativaId(e.target.value)}
+                          >
+                            {cooperativas.map((coop) => (
+                              <option key={coop.id} value={coop.id}>
+                                {coop.nombre} ({coop.region})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {cooperativaSeleccionada ? (
+                          <span className={estilos['insigniaRegionDemo'] ?? 'insigniaRegionDemo'}>
+                            {cooperativaSeleccionada.region} · Productores directos
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <Catalogo
+                        cooperativaId={cooperativaId}
+                        {...(cooperativaSeleccionada
+                          ? { cooperativaNombre: cooperativaSeleccionada.nombre }
+                          : {})}
+                        paginaInicial={1}
+                        urlBaseApi={urlBaseApi}
+                        habilitarCarrito
+                        marcaRecarga={marcaRecargaCatalogo}
+                      />
+                    </>
                   ) : null}
                 </div>
 
-                <div className={estilos['layoutTienda'] ?? 'layoutTienda'}>
-                  <Catalogo
-                    cooperativaId={cooperativaId}
-                    {...(cooperativaSeleccionada
-                      ? { cooperativaNombre: cooperativaSeleccionada.nombre }
-                      : {})}
-                    paginaInicial={1}
-                    urlBaseApi={urlBaseApi}
-                    habilitarCarrito
-                    marcaRecarga={marcaRecargaCatalogo}
-                  />
-
-                  <CarritoCompras
-                    urlBaseApi={urlBaseApi}
-                    onCompraConfirmada={() => setMarcaRecargaCatalogo((n) => n + 1)}
-                    onIrAMisPedidos={() => setVistaComprador('pedidos')}
-                  />
-                </div>
-              </>
+                <CarritoCompras
+                  urlBaseApi={urlBaseApi}
+                  onCompraConfirmada={() => setMarcaRecargaCatalogo((n) => n + 1)}
+                  onIrAMisPedidos={() => setVistaComprador('pedidos')}
+                />
+              </div>
             )}
           </>
         )}
@@ -240,7 +248,7 @@ function ContenidoFeriaAndina() {
       <footer className={estilos['piePagina'] ?? 'piePagina'}>
         <div className={estilos['contenedorPie'] ?? 'contenedorPie'}>
           <span>© 2026 Feria Andina · Mercado Cooperativo Regional</span>
-          <span>Identidad Andina Terracota y Pizarra · Transacciones Seguras</span>
+          <span>Comercio Justo · Quebrada, Puna y Valles Calchaquíes</span>
         </div>
       </footer>
     </div>

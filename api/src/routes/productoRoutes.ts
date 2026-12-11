@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   actualizarProductoHandler,
+  buscarProductosHandler,
   crearProductoHandler,
   eliminarProductoHandler,
   listarProductosHandler,
@@ -11,11 +12,15 @@ import {
   requerirCooperativa,
   requerirRol,
 } from '../middlewares/autenticacion.js';
-import { validarConsultaProductos } from '../validators/productoValidator.js';
+import {
+  validarBusquedaProductos,
+  validarConsultaProductos,
+} from '../validators/productoValidator.js';
 
 export const productoRouter = Router();
 
 productoRouter.get('/', validarConsultaProductos, listarProductosHandler);
+productoRouter.get('/buscar', validarBusquedaProductos, buscarProductosHandler);
 productoRouter.get('/:id', obtenerProductoPorIdHandler);
 productoRouter.post(
   '/',

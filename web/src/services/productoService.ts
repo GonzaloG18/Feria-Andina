@@ -1,4 +1,8 @@
-import type { Producto, RespuestaCatalogoPaginado } from '../types/dominio';
+import type {
+  Producto,
+  RespuestaBusquedaProductos,
+  RespuestaCatalogoPaginado,
+} from '../types/dominio';
 import { solicitarJson, type OpcionesSolicitud } from './httpCliente';
 
 interface RespuestaListaProductos {
@@ -26,7 +30,41 @@ export interface SolicitudActualizarProducto {
   readonly unidad?: string;
 }
 
+export interface ParametrosBuscarProductos {
+  readonly texto?: string;
+  readonly cooperativaId?: string;
+  readonly soloConStock?: boolean;
+  readonly pagina?: number;
+}
+
 const URL_BASE_DEFECTO = '/api';
+
+/**
+ * Busca productos por texto, cooperativa y disponibilidad de stock (`GET /productos/buscar`).
+ */
+export async function buscarProductosGlobal(
+  filtros: ParametrosBuscarProductos,
+  urlBase: string = URL_BASE_DEFECTO,
+  signal?: AbortSignal,
+): Promise<RespuestaBusquedaProductos> {
+  const parametros = new URLSearchParams();
+  if (filtros.texto && filtros.texto.trim()) {
+    parametros.set('q', filtros.texto.trim());
+  }
+  if (filtros.cooperativaId && filtros.cooperativaId.trim()) {
+    parametros.set('cooperativaId', filtros.cooperativaId.trim());
+  }
+  if (filtros.soloConStock) {
+    parametros.set('soloConStock', 'true');
+  }
+  parametros.set('pagina', String(filtros.pagina ?? 1));
+
+  const opciones: OpcionesSolicitud = signal ? { signal } : {};
+  return solicitarJson<RespuestaBusquedaProductos>(
+    `${urlBase}/productos/buscar?${parametros.toString()}`,
+    opciones,
+  );
+}
 
 /**
  * Obtiene el catálogo paginado de una cooperativa desde `GET /productos?cooperativaId=<uuid>&pagina=<n>`.

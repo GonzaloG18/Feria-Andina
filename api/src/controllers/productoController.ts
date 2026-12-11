@@ -3,6 +3,7 @@ import type { RequestAutenticado } from '../middlewares/autenticacion.js';
 import { ErrorAplicacion } from '../middlewares/errores.js';
 import {
   actualizarProductoCooperativa,
+  buscarProductosEnCooperativas,
   crearProducto,
   eliminarProductoCooperativa,
   listarProductosPorCooperativa,
@@ -10,7 +11,10 @@ import {
   type EntradaActualizarProducto,
 } from '../services/productoService.js';
 import { leerCuerpoObjeto, leerParametroObligatorio } from '../validators/comunValidator.js';
-import { parsearQueryCatalogoProductos } from '../validators/productoValidator.js';
+import {
+  parsearQueryBusquedaProductos,
+  parsearQueryCatalogoProductos,
+} from '../validators/productoValidator.js';
 
 /**
  * Controlador HTTP para `GET /productos?cooperativaId=<id>&pagina=<n>`.
@@ -23,6 +27,23 @@ export async function listarProductosHandler(
   try {
     const { cooperativaId, pagina } = parsearQueryCatalogoProductos(req.query);
     const resultado = await listarProductosPorCooperativa(cooperativaId, pagina);
+    res.status(200).json(resultado);
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+/**
+ * Controlador HTTP para `GET /productos/buscar?q=<texto>&cooperativaId=<uuid>&soloConStock=<bool>&pagina=<n>`.
+ */
+export async function buscarProductosHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const filtros = parsearQueryBusquedaProductos(req.query);
+    const resultado = await buscarProductosEnCooperativas(filtros);
     res.status(200).json(resultado);
   } catch (error: unknown) {
     next(error);
