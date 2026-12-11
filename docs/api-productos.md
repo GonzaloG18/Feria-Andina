@@ -78,6 +78,18 @@ Accept: application/json
 
 ---
 
+## Endpoint: `GET /productos/buscar`
+
+Busca productos activos de forma transversal en todas las cooperativas activas (o filtrando por una `cooperativaId`), ordenando primero los productos con stock disponible (`stock > 0`) e informando en `cooperativasConProducto` qué cooperativas comercializan coincidencias y cuántas tienen stock.
+
+- **Query Params opcionales:**
+  - `q`: texto de búsqueda (máx. 100 caracteres, escapando comodines `%` y `_` con `ESCAPE '!'`).
+  - `cooperativaId`: UUID válido para acotar a una cooperativa específica.
+  - `soloConStock`: `'true' | 'false'` (cuando es `'true'`, filtra `p.stock > 0`).
+  - `pagina`: entero positivo `>= 1` (20 por página, default `1`).
+
+---
+
 ## Endpoints ABM para Cooperativas (`POST`, `PATCH`, `DELETE /productos`)
 
 Todos los endpoints de modificación requieren `Authorization: Bearer <token_jwt>` con rol `cooperativa` (o `administrador`) y verifican propiedad estricta (`producto.cooperativaId === req.usuario.cooperativaId`, respondiendo `403 Forbidden` ante intentos sobre otra cooperativa):

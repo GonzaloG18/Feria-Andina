@@ -11,7 +11,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 - Capa de persistencia relacional **MySQL 8.0+** con `mysql2/promise`, esquema físico `api/sql/schema.mysql.sql`, inicialización automática `asegurarEsquemaYDatosIniciales` y respaldo SQL local persistente en `api/data/`.
 - Carrito de compras en Redux Toolkit (`carritoSlice.ts` y `CarritoCompras.tsx`) con controles `+` y `−` acotados al stock disponible, cálculo exacto en centavos de pesos argentinos (`$`), botón `Vaciar carrito` y confirmación segura con JWT.
 - Vistas completas con identidad visual **Andino Terracota y Pizarra**: `PantallaAcceso.tsx`, `VistaMisPedidos.tsx` y `PanelCooperativa.tsx` (ABM de productos `+1`/`-1`/`Sin stock`/`Eliminar`, pedidos recibidos y panel de métricas de ventas).
-- Nuevos endpoints protegidos: `PATCH /productos/:id`, `DELETE /productos/:id`, `GET /pedidos/resumen-ventas` y `GET /autenticacion/perfil`.
+- Nuevos endpoints protegidos y de consulta: `GET /productos/buscar` (buscador transversal por texto, cooperativa y stock), `PATCH /productos/:id`, `DELETE /productos/:id`, `GET /pedidos/resumen-ventas` y `GET /autenticacion/perfil`.
 - Plantillas `api/.env.example` y `web/.env.example`, scripts automatizados `npm run check`, `npm run db:reset`, `npm run test:coverage` y comando de IA `/describir-pr` en `.agents/`.
 - Bitácoras de calidad y automatización `docs/bitacora-m4.md`, `docs/bitacora-m5.md` y guía `docs/carrito-seguridad-mysql.md`.
 

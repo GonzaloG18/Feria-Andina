@@ -425,6 +425,41 @@ paths:
         '403':
           description: Sin permisos sobre la cooperativa
 
+  /productos/buscar:
+    get:
+      summary: Buscar productos entre cooperativas filtrando por texto, cooperativa y disponibilidad de stock
+      tags: [Productos]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: cooperativaId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: soloConStock
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: pagina
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        '200':
+          description: Resultados paginados y resumen de cooperativas que comercializan el producto
+        '400':
+          description: Parámetros de búsqueda o paginación inválidos
+
   /productos/{id}:
     get:
       summary: Obtener producto por ID

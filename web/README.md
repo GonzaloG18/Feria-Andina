@@ -16,6 +16,7 @@ src/
 ├── client/
 │   ├── main.tsx                    # Punto de entrada SPA: barra superior, navegación por rol y pie de página
 │   ├── PantallaAcceso.tsx          # Acceso rápido demo (cooperativas/compradores) + login/registro manual
+│   ├── BuscadorProductos.tsx       # Buscador transversal por nombre, cooperativa que lo ofrece y filtro "Solo en stock"
 │   ├── Catalogo.tsx                # Catálogo paginado sincronizado con el stock del carrito
 │   ├── TarjetaProducto.tsx         # Tarjeta con precio ARS ($), stock y controles rápidos de carrito
 │   ├── CarritoCompras.tsx          # Carrito lateral con botones + / −, cálculo en centavos, vaciar y compra segura

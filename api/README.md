@@ -21,6 +21,7 @@ Backend REST construido con Node.js (`>=22.0.0`), Express (`^4.21.1`), **MySQL**
 | `GET` | `/cooperativas` y `/cooperativas/:id` | Pública | Listado y detalle de cooperativas activas |
 | `POST` | `/cooperativas` | JWT + `administrador` | Alta de cooperativa |
 | `GET` | `/productos` | Pública (`?cooperativaId=<uuid>&pagina=<int>`) | Catálogo paginado (20 por página, `activo = TRUE`) |
+| `GET` | `/productos/buscar` | Pública (`?q=&cooperativaId=&soloConStock=&pagina=`) | Buscador transversal de productos indicando cooperativas y stock |
 | `GET` | `/productos/:id` | Pública | Detalle de producto activo |
 | `POST` | `/productos` | JWT + `cooperativa`/`administrador` | Publicar nuevo producto en la cooperativa propia |
 | `PATCH` | `/productos/:id` | JWT + `cooperativa`/`administrador` | Ajustar stock (`+1`, `-1`, `0`) o editar producto propio (anti-IDOR) |
