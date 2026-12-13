@@ -171,6 +171,38 @@ function escaparPatronLike(texto: string): string {
   return texto.replace(/!/g, '!!').replace(/%/g, '!%').replace(/_/g, '!_');
 }
 
+function normalizarVocalesSinTilde(texto: string): string {
+  return texto
+    .toLowerCase()
+    .replace(/[áÁ]/g, 'a')
+    .replace(/[éÉ]/g, 'e')
+    .replace(/[íÍ]/g, 'i')
+    .replace(/[óÓ]/g, 'o')
+    .replace(/[úÚüÜ]/g, 'u');
+}
+
+function expresionColumnaSinTildes(columna: 'p.nombre' | 'p.descripcion'): string {
+  const pares: readonly (readonly [string, string])[] = [
+    ['á', 'a'],
+    ['Á', 'a'],
+    ['é', 'e'],
+    ['É', 'e'],
+    ['í', 'i'],
+    ['Í', 'i'],
+    ['ó', 'o'],
+    ['Ó', 'o'],
+    ['ú', 'u'],
+    ['Ú', 'u'],
+    ['ü', 'u'],
+    ['Ü', 'u'],
+  ];
+
+  return pares.reduce(
+    (expr, [origen, destino]) => `REPLACE(${expr}, '${origen}', '${destino}')`,
+    `LOWER(${columna})`,
+  );
+}
+
 interface FilaBusquedaProductoSql {
   readonly id: string;
   readonly nombre: string;
@@ -226,9 +258,11 @@ export async function buscarProductosEnCooperativas(
   const parametrosBase: unknown[] = [];
 
   if (textoLimpio) {
-    const patron = `%${escaparPatronLike(textoLimpio.toLowerCase())}%`;
+    const patron = `%${escaparPatronLike(normalizarVocalesSinTilde(textoLimpio))}%`;
+    const nombreNormalizadoSql = expresionColumnaSinTildes('p.nombre');
+    const descripcionNormalizadaSql = expresionColumnaSinTildes('p.descripcion');
     condicionesBase.push(
-      "(LOWER(p.nombre) LIKE ? ESCAPE '!' OR LOWER(p.descripcion) LIKE ? ESCAPE '!')",
+      `(${nombreNormalizadoSql} LIKE ? ESCAPE '!' OR ${descripcionNormalizadaSql} LIKE ? ESCAPE '!')`,
     );
     parametrosBase.push(patron, patron);
   }

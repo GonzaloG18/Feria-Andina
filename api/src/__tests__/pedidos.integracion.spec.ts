@@ -355,5 +355,20 @@ describe('Integración SQL real (MySQL ?) · Compras seguras, ABM cooperativa y 
       .get('/productos/buscar')
       .query({ soloConStock: 'invalido' });
     expect(rParamInvalido.status).toBe(400);
+
+    // Búsqueda tolerante a omisión de tildes (ej. "organica" -> "Quinua Real Orgánica") preservando "ñ" ("Miel Pura de Queñua")
+    const rSinTilde = await request(app)
+      .get('/productos/buscar')
+      .query({ q: 'organica' });
+    expect(rSinTilde.status).toBe(200);
+    expect(rSinTilde.body.productos).toHaveLength(1);
+    expect(rSinTilde.body.productos[0].id).toBe(PRODUCTO_QUINUA_ID);
+
+    const rConTilde = await request(app)
+      .get('/productos/buscar')
+      .query({ q: 'ORGÁNICA' });
+    expect(rConTilde.status).toBe(200);
+    expect(rConTilde.body.productos).toHaveLength(1);
+    expect(rConTilde.body.productos[0].id).toBe(PRODUCTO_QUINUA_ID);
   });
 });

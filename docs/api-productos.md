@@ -83,7 +83,7 @@ Accept: application/json
 Busca productos activos de forma transversal en todas las cooperativas activas (o filtrando por una `cooperativaId`), ordenando primero los productos con stock disponible (`stock > 0`) e informando en `cooperativasConProducto` qué cooperativas comercializan coincidencias y cuántas tienen stock.
 
 - **Query Params opcionales:**
-  - `q`: texto de búsqueda (máx. 100 caracteres, escapando comodines `%` y `_` con `ESCAPE '!'`).
+  - `q`: texto de búsqueda (máx. 100 caracteres, insensible a mayúsculas y tildes sobre vocales en español `áéíóúü` conservando `ñ`, y escapando comodines `%` y `_` con `ESCAPE '!'`).
   - `cooperativaId`: UUID válido para acotar a una cooperativa específica.
   - `soloConStock`: `'true' | 'false'` (cuando es `'true'`, filtra `p.stock > 0`).
   - `pagina`: entero positivo `>= 1` (20 por página, default `1`).
