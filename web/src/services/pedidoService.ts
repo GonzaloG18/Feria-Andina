@@ -1,4 +1,4 @@
-import type { EstadoPedido, Pedido } from '../types/dominio';
+import type { EstadoPedido, Pedido, ResumenVentasCooperativa } from '../types/dominio';
 import { solicitarJson, type OpcionesSolicitud } from './httpCliente';
 
 export interface ItemSolicitudPedido {
@@ -17,6 +17,10 @@ interface RespuestaListaPedidos {
 
 interface RespuestaPedido {
   readonly pedido: Pedido;
+}
+
+interface RespuestaResumenVentas {
+  readonly resumen: ResumenVentasCooperativa;
 }
 
 const URL_BASE_DEFECTO = '/api';
@@ -97,4 +101,23 @@ export async function actualizarEstadoPedido(
     opciones,
   );
   return respuesta.pedido;
+}
+
+/**
+ * Obtiene el panel de métricas de ventas acumuladas, por producto y por mes para una cooperativa.
+ */
+export async function obtenerResumenVentas(
+  tokenBearer: string,
+  urlBase: string = URL_BASE_DEFECTO,
+  signal?: AbortSignal,
+): Promise<ResumenVentasCooperativa> {
+  const opciones: OpcionesSolicitud = {
+    tokenBearer,
+    ...(signal ? { signal } : {}),
+  };
+  const respuesta = await solicitarJson<RespuestaResumenVentas>(
+    `${urlBase}/pedidos/resumen-ventas`,
+    opciones,
+  );
+  return respuesta.resumen;
 }

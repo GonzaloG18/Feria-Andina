@@ -40,9 +40,21 @@ Archivo: `web/src/client/TarjetaProducto.tsx` (estilos encapsulados en `TarjetaP
 
 - **Nombre:** renderizado en un encabezado semántico `<h3>` (`role="heading"`).
 - **Precio en pesos argentinos (`$`):** formateado mediante `Intl.NumberFormat('es-AR')` anteponiendo `$` (ej. `4500` -> `$4.500`).
-- **Disponibilidad de stock:**
-  - Si `producto.stock > 0`: muestra `Stock disponible: <stock>` con estilo verde `.etiquetaStock`.
-  - Si `producto.stock === 0`: muestra **exactamente** el texto `Sin stock` con estilo de alerta `.etiquetaSinStock`.
+- **Disponibilidad de stock y controles rápidos de carrito:**
+  - Si `producto.stock > 0`: muestra `Stock disponible: <stock>` y, cuando `habilitarCarrito` está activo, renderiza el botón **Agregar al carrito** o los controles rápidos `−` / `N en carrito` / `+` (deshabilitando `+` al alcanzar `producto.stock`).
+  - Si `producto.stock === 0`: muestra **exactamente** el texto `Sin stock` junto a la insignia `Agotado` y el botón `No disponible` deshabilitado.
+
+---
+
+## 2.1 Flujo del Carrito de Compras (`carritoSlice.ts` + `CarritoCompras.tsx`)
+
+- **Estado tipado (`EstadoCarrito`):** mantiene `cooperativaId`, `cooperativaNombre`, `items` (`productoId`, `nombre`, `precioUnitario`, `cantidad`, `stockDisponible`), `estadoCompra` (`idle | submitting | succeeded | failed`), `errorCompra` y `ultimoPedidoConfirmado`.
+- **Controles `+` y `−` y precios en vivo:**
+  - `incrementarCantidadCarrito`: suma `1` unidad hasta el límite `stockDisponible`.
+  - `disminuirCantidadCarrito`: resta `1` unidad y retira la línea si llega a `0`.
+  - `calcularSubtotalLineaCarrito` y `calcularTotalCarrito`: operan en **centavos enteros** (`Math.round(precio * 100)`) para reflejar al instante precios con decimales (ej. `$100,33`) sin errores de coma flotante.
+- **Confirmación segura (`confirmarCompraCarrito`):** envía `POST /pedidos` con `Authorization: Bearer <token>`, limpia el carrito tras recibir `201 Created` y dispara la recarga del catálogo para reflejar el stock descontado en tiempo real.
+- **Identidad visual:** paleta **Andino Terracota y Pizarra** (`#9a3412` terracota, `#1e293b` pizarra profunda y `#faf6f0` arena cálida) con vistas integradas de **Acceso** (`PantallaAcceso.tsx`), **Mis pedidos** (`VistaMisPedidos.tsx`) y **Panel de Cooperativa** (`PanelCooperativa.tsx`).
 
 ---
 

@@ -7,6 +7,7 @@ import {
   esEstadoPedidoValido,
   listarPedidos,
   obtenerPedidoPorId,
+  obtenerResumenVentasCooperativa,
 } from '../services/pedidoService.js';
 import { leerCuerpoObjeto, leerParametroObligatorio } from '../validators/comunValidator.js';
 import {
@@ -27,6 +28,25 @@ export async function listarPedidosHandler(
     const filtros = extraerFiltrosListadoPedidos(req.query);
     const resultado = await listarPedidos(req.usuario, filtros);
     res.json(resultado);
+  } catch (error: unknown) {
+    next(error);
+  }
+}
+
+export async function obtenerResumenVentasHandler(
+  req: RequestAutenticado,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    if (!req.usuario) {
+      throw new ErrorAplicacion('No autorizado.', 401);
+    }
+
+    const coopExplicita =
+      typeof req.query['cooperativaId'] === 'string' ? req.query['cooperativaId'] : undefined;
+    const resumen = await obtenerResumenVentasCooperativa(req.usuario, coopExplicita);
+    res.json({ resumen });
   } catch (error: unknown) {
     next(error);
   }

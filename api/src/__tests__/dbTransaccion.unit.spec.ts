@@ -1,6 +1,10 @@
-import type { QueryResult, QueryResultRow } from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ejecutarEnTransaccion, type ClientePoolTransaccional } from '../config/db.js';
+import {
+  convertirPlaceholdersMysqlAPosicionales,
+  ejecutarEnTransaccion,
+  type ClientePoolTransaccional,
+  type ResultadoConsulta,
+} from '../config/db.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -13,13 +17,13 @@ describe('ejecutarEnTransaccion · resiliencia ante fallo en ROLLBACK', () => {
     const releaseMock = vi.fn<(err?: boolean | Error) => void>();
 
     const clienteSimulado: ClientePoolTransaccional = {
-      async query<R extends QueryResultRow = QueryResultRow>(
+      async query<R extends object = Record<string, unknown>>(
         textoSql: string,
-      ): Promise<QueryResult<R>> {
+      ): Promise<ResultadoConsulta<R>> {
         if (textoSql === 'ROLLBACK') {
           throw errorRollback;
         }
-        return { command: textoSql, rowCount: 0, oid: 0, fields: [], rows: [] };
+        return { rowCount: 0, rows: [] };
       },
       release: releaseMock,
     };
@@ -37,5 +41,12 @@ describe('ejecutarEnTransaccion · resiliencia ante fallo en ROLLBACK', () => {
 
     expect(releaseMock).toHaveBeenCalledTimes(1);
     expect(releaseMock).toHaveBeenCalledWith(errorRollback);
+  });
+
+  it('traduce marcadores ? de MySQL sin alterar signos de interrogación dentro de literales SQL', () => {
+    const sql = "SELECT id FROM productos WHERE nombre = '¿Quinua?' AND cooperativa_id = ? LIMIT ? OFFSET ?";
+    expect(convertirPlaceholdersMysqlAPosicionales(sql)).toBe(
+      "SELECT id FROM productos WHERE nombre = '¿Quinua?' AND cooperativa_id = $1 LIMIT $2 OFFSET $3",
+    );
   });
 });

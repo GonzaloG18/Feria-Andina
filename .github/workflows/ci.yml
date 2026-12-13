@@ -2,9 +2,15 @@ name: CI · Feria Andina
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'feat/**'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   api:
@@ -25,7 +31,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: api/package-lock.json
 
-      - name: Instalar dependencias
+      - name: Instalar dependencias limpias
         run: npm ci
 
       - name: Verificar tipos (TypeScript estricto)
@@ -34,7 +40,7 @@ jobs:
       - name: Ejecutar linter (ESLint)
         run: npm run lint
 
-      - name: Ejecutar tests (Vitest + Supertest/PGlite + node:test)
+      - name: Ejecutar tests (Vitest + Supertest SQL + node:test)
         run: npm test
 
   web:
@@ -55,7 +61,7 @@ jobs:
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
-      - name: Instalar dependencias
+      - name: Instalar dependencias limpias
         run: npm ci
 
       - name: Verificar tipos (TypeScript estricto)

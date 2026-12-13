@@ -1,11 +1,13 @@
-import type { QueryResult, QueryResultRow } from 'pg';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ResultadoConsulta } from '../config/db.js';
 
 vi.mock('../config/db.js', () => ({
   consultar: vi.fn(),
   ejecutarEnTransaccion: vi.fn(),
-  poolDb: { end: vi.fn() },
+  cerrarBaseDatos: vi.fn(),
+  obtenerModoMotorActual: vi.fn(() => 'mysql'),
+  poolDb: { end: vi.fn(), query: vi.fn() },
 }));
 
 import { crearAplicacion } from '../app.js';
@@ -15,17 +17,14 @@ import type { ProductoCatalogo } from '../services/productoService.js';
 const consultarMock = vi.mocked(consultar);
 const COOPERATIVA_UUID = '22222222-2222-4222-8222-222222222222';
 
-function crearResultadoMock<T extends QueryResultRow>(filas: T[]): QueryResult<T> {
+function crearResultadoMock<T extends object>(filas: T[]): ResultadoConsulta<T> {
   return {
-    command: 'SELECT',
     rowCount: filas.length,
-    oid: 0,
-    fields: [],
     rows: filas,
   };
 }
 
-describe('GET /productos · Catálogo paginado por cooperativa UUID (Supertest)', () => {
+describe('GET /productos · Catálogo paginado por cooperativa UUID con SQL MySQL (Supertest)', () => {
   const app = crearAplicacion();
 
   beforeEach(() => {
@@ -76,9 +75,8 @@ describe('GET /productos · Catálogo paginado por cooperativa UUID (Supertest)'
       'SELECT id, nombre, precio_unitario AS precio, stock, cooperativa_id AS "cooperativaId"',
     );
     expect(sqlEjecutado).not.toContain('SELECT *');
-    expect(sqlEjecutado).toContain('WHERE cooperativa_id = $1');
-    expect(sqlEjecutado).toContain('LIMIT $2 OFFSET $3');
-    // Pide LIMIT 21 (20 + 1 de sondeo) y OFFSET 0
+    expect(sqlEjecutado).toContain('WHERE cooperativa_id = ? AND activo = TRUE');
+    expect(sqlEjecutado).toContain('LIMIT ? OFFSET ?');
     expect(parametrosEjecutados).toEqual([COOPERATIVA_UUID, 21, 0]);
   });
 

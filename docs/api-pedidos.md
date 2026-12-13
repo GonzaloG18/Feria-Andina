@@ -1,6 +1,8 @@
 # Especificación Técnica · API de Pedidos (Feria Andina)
 
-Documento maestro de diseño para la gestión de pedidos de cooperativas en **Feria Andina**, construido sobre **Node.js (`>= 22.0.0`)**, **Express (`^4.21.1`)**, **PostgreSQL (`pg ^8.13.1`)** y **TypeScript estricto (`^5.6.3`)**.
+> **Actualización de motor SQL (`feat/mysql`):** La implementación vigente en `/api` migró el driver de base de datos a **MySQL 8.0+** (`mysql2 ^3.11.5`, consultas parametrizadas con `?`, `CHAR(36)` UUID y `DECIMAL(12, 2)`), conservando íntegramente las entidades, relaciones, contratos HTTP y bloqueos transaccionales `SELECT ... FOR UPDATE` aquí especificados. Ver esquema físico en [schema.mysql.sql](../api/sql/schema.mysql.sql) y detalle de seguridad en [carrito-seguridad-mysql.md](./carrito-seguridad-mysql.md).
+
+Documento maestro de diseño para la gestión de pedidos de cooperativas en **Feria Andina**, construido sobre **Node.js (`>= 22.0.0`)**, **Express (`^4.21.1`)** y **TypeScript estricto (`^5.6.3`)**.
 
 ---
 
